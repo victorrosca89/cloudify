@@ -1,0 +1,685 @@
+// admin.js — panou admin (temă inversă). Tab-uri: prezentare, utilizatori, verificări, fișiere, notificări, istoric, blocări, admini.
+import * as ui from '../ui.js';
+import * as api from '../api.js';
+import { render as renderNotifications } from './notifications.js';
+
+// Pe pagina de admin, profilurile se deschid în aplicația principală
+const profileHref = (username) => '../#/u/' + encodeURIComponent(username);
+let timers = [];                                   // intervale de reîmprospătare, oprite la schimbarea tab-ului
+const stopTimers = () => { timers.forEach(clearInterval); timers = []; };
+const every = (ms, fn) => { timers.push(setInterval(() => { if (!document.hidden) fn(); }, ms)); };
+
+const EVENT_TITLES = {
+  signup: 's-a înscris', upload: 'a încărcat', download: 'a descărcat', file_edit: 'a editat',
+  file_delete: 'a șters', file_inexistent: 'a devenit inexistent', pin_regenerate: 'PIN regenerat',
+  pin_set: 'PIN setat', pin_viewed: 'PIN vizualizat', block: 'blocare', unblock: 'deblocare',
+  user_verified: 'utilizator verificat', user_unverified: 'verificare retrasă',
+  admin_granted: 'admin adăugat', admin_revoked: 'admin scos',
+  verification_request: 'cerere de verificare', verification_approved: 'verificare aprobată',
+  verification_ignored: 'verificare ignorată', verification_rejected: 'verificare refuzată',
+  integrity_error: 'eroare de integritate',
+};
+const EVENT_TYPES = Object.keys(EVENT_TITLES);
+
+export async function render(ctx) {
+  const root = ui.el('section', { class: 'section' });
+  const c = ui.el('div', { class: 'container' });
+
+  // gard de acces: doar cine are view_all (serverul validează oricum)
+  if (ctx.user && !ctx.can('view_all')) {
+    c.appendChild(ui.el('div', { class: 'empty' }, [
+      ui.el('div', { class: 'big', text: 'Fără acces.' }),
+      ui.el('p', { text: 'Nu ai permisiunea să vezi panoul admin.' }),
+      ui.el('a', { class: 'btn', attrs: { href: '../' } }, [ui.icon('cloud', { size: 18 }), document.createTextNode('Înapoi acasă')]),
+    ]));
+    root.appendChild(c);
+    return root;
+  }
+
+  c.appendChild(ui.el('h1', { text: 'Panou admin', style: 'margin-bottom:.25rem' }));
+  c.appendChild(ui.el('p', { class: 'muted', text: 'Tot ce se întâmplă pe Cloudify, într-un singur loc.', style: 'margin-bottom:1.25rem' }));
+
+  const tabs = ui.el('div', { class: 'tabs' });
+  const sections = [
+    ['overview', 'Prezentare'],
+    ['users', 'Utilizatori'],
+    ['verificari', 'Verificări'],
+    ['files', 'Fișiere'],
+    ['notificari', 'Notificări'],
+    ['history', 'Istoric'],
+    ['blocks', 'Blocări'],
+    ['appeals', 'Cereri'],
+  ];
+  if (ctx.can('*')) sections.push(['admins', 'Admini']);
+  const content = ui.el('div', { id: 'admin-content' });
+  const fromHash = location.hash.replace(/^#\/?/, '');
+  let current = sections.some(([id]) => id === fromHash) ? fromHash : 'overview';
+
+  sections.forEach(([id, label]) => {
+    const t = ui.el('button', { class: 'tab' + (id === current ? ' active' : ''), type: 'button', text: label, attrs: { 'data-tab': id }, onclick: () => {
+      current = id;
+      tabs.querySelectorAll('.tab').forEach(x => x.classList.remove('active')); t.classList.add('active');
+      window.history.replaceState(null, '', location.pathname + '#' + id);   // fără hashchange => fără re-randare completă
+      load();
+    } });
+    tabs.appendChild(t);
+  });
+  c.appendChild(tabs);
+  c.appendChild(content);
+  root.appendChild(c);
+  // insigna cu numărul de cereri de verificare în așteptare
+  api.adminVerifications('pending').then(({ requests }) => {
+    if (!requests.length) return;
+    const tab = tabs.querySelector('[data-tab="verificari"]');
+    if (tab) tab.appendChild(ui.el('span', { class: 'dot-count', text: String(requests.length) }));
+  }).catch(() => {});
+
+  async function load() {
+    stopTimers();
+    clear(content);
+    const wrap = ui.el('div', { class: 'view' });
+    content.appendChild(wrap);
+    try {
+      let node;
+      if (current === 'overview') node = await overview(ctx);
+      else if (current === 'users') node = await users(ctx);
+      else if (current === 'verificari') node = await verifications(ctx);
+      else if (current === 'notificari') node = await renderNotifications({ ...ctx, embedded: true });
+      else if (current === 'files') node = await files(ctx);
+      else if (current === 'history') node = await historyTab(ctx);
+      else if (current === 'blocks') node = await blocks(ctx);
+      else if (current === 'appeals') node = await appealsTab(ctx);
+      else if (current === 'admins') node = await admins(ctx);
+      if (node) { wrap.appendChild(node); ui.cascadeIn(wrap); ui.attachTips(wrap); }
+    } catch (e) {
+      wrap.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Ceva nu a mers.' }), ui.el('p', { text: (e && e.message) || '' })]));
+    }
+  }
+  load();
+  return root;
+}
+function clear(n) { while (n && n.firstChild) n.removeChild(n.firstChild); }
+
+/* ---------- 1. Prezentare ---------- */
+async function overview(ctx) {
+  const wrap = ui.el('div', {});
+  wrap.appendChild(ui.skeletonLines(2));
+  const [usersRes, filesRes, verRes] = await Promise.all([
+    api.adminUsers(false).catch(() => ({ users: [], total: 0, online_count: 0 })),
+    api.adminFiles().catch(() => ({ files: [] })),
+    api.adminVerifications('pending').catch(() => ({ requests: [] })),
+  ]);
+  clear(wrap);
+  const downloads = filesRes.files.reduce((s, f) => s + (f.download_count || 0), 0);
+  const grid = ui.el('div', { class: 'grid cols-4', style: 'margin-bottom:1.5rem' });
+  const live = statCard('Live acum', usersRes.online_count ?? usersRes.users.filter(u => u.online).length, true);
+  const total = statCard('Utilizatori', usersRes.total ?? usersRes.users.length);
+  grid.append(live.card, total.card, statCard('Fișiere', filesRes.files.length).card, statCard('Descărcări', downloads).card);
+  wrap.appendChild(grid);
+
+  const cols = ui.el('div', { class: 'grid cols-2', style: 'align-items:start' });
+  const onlineCard = ui.el('div', { class: 'card' });
+  onlineCard.appendChild(ui.el('h3', { text: 'Cine e live', style: 'margin-bottom:.6rem' }));
+  const onlineList = ui.el('div', { class: 'stack' });
+  onlineCard.appendChild(onlineList);
+  cols.appendChild(onlineCard);
+
+  const pendCard = ui.el('div', { class: 'card' });
+  pendCard.appendChild(ui.el('h3', { text: 'Verificări în așteptare', style: 'margin-bottom:.6rem' }));
+  if (!verRes.requests.length) pendCard.appendChild(ui.el('p', { class: 'muted', text: 'Nicio cerere nouă.' }));
+  verRes.requests.slice(0, 5).forEach(r => pendCard.appendChild(ui.el('div', { class: 'by', style: 'padding:.3rem 0;border-bottom:1px solid var(--ink-line)' }, [
+    ui.el('a', { text: '@' + r.username, attrs: { href: profileHref(r.username) } }), document.createTextNode(' · ' + ui.relativeTime(r.created_at)),
+  ])));
+  if (verRes.requests.length) pendCard.appendChild(ui.el('button', { class: 'btn btn-sm btn-primary', style: 'margin-top:.6rem', onclick: () => document.querySelector('[data-tab="verificari"]').click() }, [document.createTextNode('Deschide cererile')]));
+  cols.appendChild(pendCard);
+  wrap.appendChild(cols);
+
+  const paintOnline = (users) => {
+    clear(onlineList);
+    const on = users.filter(u => u.online);
+    if (!on.length) { onlineList.appendChild(ui.el('p', { class: 'muted', text: 'Nimeni nu e live chiar acum.' })); return; }
+    on.forEach(u => {
+      const line = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center' });
+      line.appendChild(ui.onlineDot(true));
+      line.appendChild(ui.el('a', { text: '@' + u.username, attrs: { href: profileHref(u.username) } }));
+      line.appendChild(ui.badgesFor(badgesForUser(u)));
+      onlineList.appendChild(line);
+    });
+    ui.attachTips(onlineList);
+  };
+  paintOnline(usersRes.users);
+
+  // reîmprospătare automată la 30s: numărul de utilizatori live și lista lor
+  every(30000, async () => {
+    try {
+      const r = await api.adminUsers(false);
+      live.set(r.online_count ?? r.users.filter(u => u.online).length);
+      total.set(r.total ?? r.users.length);
+      paintOnline(r.users);
+    } catch { /* următoarea încercare */ }
+  });
+  return wrap;
+}
+function statCard(label, value, pulse = false) {
+  const card = ui.el('div', { class: 'card center' });
+  const head = ui.el('div', { class: 'muted', style: 'font-size:.85rem;text-transform:uppercase;letter-spacing:.03em' });
+  if (pulse) head.appendChild(ui.onlineDot(true));
+  head.appendChild(document.createTextNode(label));
+  card.appendChild(head);
+  const num = ui.el('div', { class: 'stat-big', text: '0' });
+  card.appendChild(num);
+  ui.countUp(num, value);
+  return { card, set: (v) => { num.textContent = String(v); } };
+}
+
+/* ---------- 2. Utilizatori ---------- */
+async function users(ctx) {
+  const wrap = ui.el('div', {});
+  let onlineOnly = false, query = '', all = [], meta = { total: 0, online_count: 0 };
+  const bar = ui.el('div', { class: 'by', style: 'display:flex;gap:.6rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap' });
+  const search = ui.el('input', { class: 'input', attrs: { type: 'search', placeholder: 'Caută după @username, email, #ID…', 'aria-label': 'Caută utilizatori' }, style: 'max-width:320px' });
+  const onlyChip = ui.el('button', { class: 'chip', type: 'button', text: 'Doar online', onclick: () => { onlineOnly = !onlineOnly; onlyChip.classList.toggle('on', onlineOnly); paint(); } });
+  const counter = ui.el('span', { class: 'muted' });
+  bar.append(search, onlyChip, counter);
+  wrap.appendChild(bar);
+  const out = ui.el('div');
+  wrap.appendChild(out);
+
+  const matches = (u) => {
+    if (onlineOnly && !u.online) return false;
+    const q = query.trim().toLowerCase().replace(/^@/, '');
+    if (!q) return true;
+    return [u.username, u.email, u.public_id, u.first_name, u.last_name].some(v => v && String(v).toLowerCase().includes(q));
+  };
+  function paint() {
+    clear(out);
+    const list = all.filter(matches);
+    counter.textContent = `${list.length} afișați · ${meta.online_count} live · ${meta.total} în total`;
+    if (!list.length) { out.appendChild(ui.el('div', { class: 'empty', text: all.length ? 'Niciun utilizator pentru filtrul ales.' : 'Niciun utilizator încă.' })); return; }
+    const tbl = ui.el('div', { class: 'table-wrap' });
+    const t = ui.el('table', { class: 'tbl' });
+    const cols = ['#ID', 'Username', 'Email', 'Nume', 'Rol', 'Badge-uri', 'IP', 'Acțiuni'];
+    t.appendChild(ui.el('thead', {}, [ui.el('tr', {}, cols.map(c => ui.el('th', { text: c })))]));
+    const tb = ui.el('tbody');
+    list.forEach(u => tb.appendChild(userRow(u, ctx, reload)));
+    t.appendChild(tb); tbl.appendChild(t); out.appendChild(tbl);
+    ui.attachTips(out);
+  }
+  async function reload(showSkeleton = false) {
+    if (showSkeleton) { clear(out); out.appendChild(ui.tableSkeleton(7, 5)); }
+    try {
+      const r = await api.adminUsers(false);
+      all = r.users; meta = { total: r.total ?? r.users.length, online_count: r.online_count ?? r.users.filter(u => u.online).length };
+      paint();
+    } catch (e) { clear(out); out.appendChild(ui.el('div', { class: 'empty', text: (e && e.message) || 'Nu am putut încărca utilizatorii.' })); }
+  }
+  search.addEventListener('input', ui.debounce(() => { query = search.value; paint(); }, 150));
+  await reload(true);
+  every(30000, () => reload(false));
+  return wrap;
+}
+function userRow(u, ctx, reload) {
+  const tr = ui.el('tr');
+  tr.appendChild(ui.el('td', { class: 'mono', text: u.public_id }));
+  const un = ui.el('td');
+  const line = ui.el('div', { class: 'by', style: 'display:flex;gap:.3rem;align-items:center' });
+  line.appendChild(ui.onlineDot(u.online));
+  line.appendChild(ui.el('a', { text: '@' + u.username, attrs: { href: profileHref(u.username) } }));
+  un.appendChild(line); tr.appendChild(un);
+  tr.appendChild(ui.el('td', { text: u.email }));
+  tr.appendChild(ui.el('td', { text: [u.first_name, u.last_name].filter(Boolean).join(' ') || '—' }));
+  tr.appendChild(ui.el('td', { text: roleLabel(u.role) }));
+  tr.appendChild(ui.el('td', {}, [ui.badgesFor(badgesForUser(u))]));
+  // IP (expandabil)
+  const ipCell = ui.el('td');
+  const lastIp = u.last_ip || '—';
+  ipCell.appendChild(ui.el('div', { text: lastIp, class: lastIp === 'ascuns' ? 'muted' : 'mono' }));
+  if (u.ips && u.ips.length > 1) {
+    const exp = ui.el('button', { class: 'link-btn', text: u.ips.length + ' IP-uri', style: 'font-size:.82rem' });
+    let open = false;
+    const list = ui.el('div', { class: 'mono muted', style: 'font-size:.8rem;display:none' });
+    u.ips.forEach(ip => list.appendChild(ui.el('div', { text: ip })));
+    exp.addEventListener('click', () => { open = !open; list.style.display = open ? 'block' : 'none'; exp.textContent = open ? 'ascunde' : u.ips.length + ' IP-uri'; });
+    ipCell.appendChild(exp); ipCell.appendChild(list);
+  }
+  tr.appendChild(ipCell);
+  // acțiuni
+  const ac = ui.el('td', {});
+  const actRow = ui.el('div', { class: 'by', style: 'display:flex;gap:.35rem;flex-wrap:wrap' });
+  const isAdminUser = u.role === 'admin' || u.role === 'super_admin';
+  const isSelf = ctx.user && u.username === ctx.user.username;
+  const ipHidden = lastIp === 'ascuns';
+  if (ctx.can('block') && !isAdminUser && !isSelf) {
+    if (!ipHidden && u.last_ip) actRow.appendChild(ui.el('button', { class: 'btn btn-sm', onclick: () => addBlockFor('ip', u.last_ip, reload) }, [ui.icon('ban', { size: 14 }), document.createTextNode('IP')]));
+    actRow.appendChild(ui.el('button', { class: 'btn btn-sm', onclick: () => addBlockFor('email', u.email, reload) }, [ui.icon('ban', { size: 14 }), document.createTextNode('Email')]));
+  }
+  if (ctx.can('*') && !isAdminUser) {
+    if (u.verified) actRow.appendChild(ui.el('button', { class: 'btn btn-sm btn-danger', onclick: () => verifyU(u, false, reload) }, [ui.icon('close', { size: 14 }), document.createTextNode('Retrage')]));
+    else actRow.appendChild(ui.el('button', { class: 'btn btn-sm btn-primary', onclick: () => verifyU(u, true, reload) }, [ui.icon('check', { size: 14 }), document.createTextNode('Verifică')]));
+  }
+  if (!actRow.childNodes.length) ac.appendChild(ui.el('span', { class: 'muted', text: '—' })); else ac.appendChild(actRow);
+  tr.appendChild(ac);
+  return tr;
+}
+function badgesForUser(u) { const b = []; if (u.role === 'admin' || u.role === 'super_admin') b.push('admin'); if (u.role === 'admin' || u.role === 'super_admin' || u.verified) b.push('verified'); return b; }
+function roleLabel(r) { return ({ super_admin: 'Admin Suprem', admin: 'Admin', user: 'Utilizator' })[r] || r; }
+// PDF-ul „DE CE AM FOST BLOCAT?” (design Cloudify, cu logo și semnătură), generat de server
+async function downloadBlockPdf(r) {
+  if (!r || !r.id) return;
+  try { api.saveBlob(await api.adminBlockPdf(r.id), 'de-ce-am-fost-blocat' + (r.username ? '-' + r.username : '') + '.pdf'); }
+  catch (e) { ui.toast((e && e.message) || 'Nu am putut genera PDF-ul.', 'err'); }
+}
+
+// Cereri de analiză trimise de conturile blocate (cele cu telefon = verificare rapidă apar primele)
+async function appealsTab(ctx) {
+  const wrap = ui.el('div', { class: 'stack' });
+  const { appeals } = await api.adminAppeals();
+  wrap.appendChild(ui.el('h2', { text: 'Cereri de analiză', style: 'margin-bottom:.2rem' }));
+  wrap.appendChild(ui.el('p', { class: 'muted', text: 'Trimise de utilizatorii suspendați. Cererile cu număr de telefon cer verificare mai rapidă.' }));
+  if (!appeals.length) { wrap.appendChild(ui.el('div', { class: 'empty', text: 'Nicio cerere.' })); return wrap; }
+  appeals.forEach(a => {
+    const card = ui.el('div', { class: 'card', attrs: { 'data-testid': 'appeal-card' } });
+    const top = ui.el('div', { class: 'by', style: 'display:flex;gap:.5rem;align-items:center;flex-wrap:wrap' }, [
+      ui.el('a', { text: '@' + a.username, attrs: { href: '../#/u/' + encodeURIComponent(a.username) } }),
+      ui.el('span', { class: 'mono muted', text: a.public_id || '' }),
+      a.fast ? ui.el('span', { class: 'chip on', text: 'Verificare rapidă' }) : null,
+      ui.el('span', { class: 'chip', text: a.status === 'resolved' ? 'Rezolvată' : 'Deschisă' }),
+      ui.el('span', { class: 'muted', style: 'margin-left:auto', text: ui.relativeTime(a.ts) }),
+    ].filter(Boolean));
+    card.appendChild(top);
+    const dl = ui.el('dl', { class: 'spec-list', style: 'margin-top:.6rem' });
+    const row = (k, v) => { if (!v) return; dl.appendChild(ui.el('dt', { text: k })); dl.appendChild(ui.el('dd', { text: v })); };
+    row('Email', a.email); row('Telefon', a.phone); row('IP', a.ip); row('Mesaj', a.message); row('Notă', a.note);
+    card.appendChild(dl);
+    if (a.status !== 'resolved') {
+      card.appendChild(ui.el('button', { class: 'btn btn-sm', type: 'button', style: 'margin-top:.7rem', onclick: async () => {
+        try { await api.adminResolveAppeal(a.id, ''); ui.toast('Cerere marcată ca rezolvată.', 'ok'); wrap.replaceWith(await appealsTab(ctx)); }
+        catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+      } }, [document.createTextNode('Marchează rezolvată')]));
+    }
+    wrap.appendChild(card);
+  });
+  return wrap;
+}
+
+async function addBlockFor(kind, value, reload) {
+  if (!value) return;
+  const ok = await ui.confirmDialog({ title: 'Blochez ' + kind + '?', message: value, confirmLabel: 'Blochează', danger: true });
+  if (!ok) return;
+  try { const r = await api.addBlock({ kind, value, reason: 'din panou admin' }); ui.toast('Blocat.', 'ok'); await downloadBlockPdf(r); if (reload) reload(); }
+  catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+}
+async function verifyU(u, verified, reload) {
+  try { await api.verifyUser(u.uid, verified); ui.toast(verified ? 'Verificat.' : 'Verificare retrasă.', 'ok'); if (reload) reload(); }
+  catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+}
+
+/* ---------- Verificări ---------- */
+async function verifications(ctx) {
+  const wrap = ui.el('div', {});
+  const bar = ui.el('div', { class: 'by', style: 'display:flex;gap:.5rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap' });
+  const sel = ui.el('select', { class: 'select', style: 'max-width:220px' });
+  [['pending', 'În așteptare'], ['approved', 'Aprobate'], ['rejected', 'Refuzate'], ['ignored', 'Ignorate'], ['', 'Toate']].forEach(([v, l]) => sel.appendChild(ui.el('option', { attrs: { value: v }, text: l })));
+  bar.append(ui.el('span', { class: 'muted', text: 'Stare:' }), sel);
+  wrap.appendChild(bar);
+  const out = ui.el('div', { class: 'stack' });
+  wrap.appendChild(out);
+  async function load() {
+    clear(out); out.appendChild(ui.skeletonLines(3));
+    try {
+      const { requests } = await api.adminVerifications(sel.value);
+      clear(out);
+      if (!requests.length) { out.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Nimic aici' }), ui.el('p', { text: 'Nu sunt cereri pentru filtrul ales.' })])); return; }
+      requests.forEach(r => out.appendChild(requestCard(r, ctx, load)));
+    } catch (e) { clear(out); out.appendChild(ui.el('div', { class: 'empty', text: (e && e.message) || 'Eroare.' })); }
+  }
+  sel.addEventListener('change', load);
+  await load();
+  every(30000, load);
+  return wrap;
+}
+function requestCard(r, ctx, reload) {
+  const card = ui.el('div', { class: 'card' });
+  const top = ui.el('div', { class: 'by', style: 'display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;align-items:center' });
+  top.appendChild(ui.el('div', { class: 'by', style: 'display:flex;gap:.5rem;align-items:center' }, [
+    ui.el('a', { text: '@' + r.username, attrs: { href: profileHref(r.username) }, style: 'font-weight:700' }),
+    ui.el('span', { class: 'mono muted', text: r.public_id }),
+    ui.el('span', { class: 'chip' + (r.status === 'approved' ? ' on' : ''), text: ({ pending: 'în așteptare', approved: 'aprobată', rejected: 'refuzată', ignored: 'ignorată' })[r.status] || r.status }),
+  ]));
+  const t = ui.el('span', { class: 'muted', style: 'font-size:.82rem', text: ui.relativeTime(r.created_at) + (r.attempt > 1 ? ` · încercarea #${r.attempt}` : '') });
+  t.setAttribute('title', ui.formatDate(r.created_at));
+  top.appendChild(t);
+  card.appendChild(top);
+  card.appendChild(ui.el('div', { class: 'mono', style: 'margin-top:.4rem', text: r.phone || '—' }));
+  if (r.message) card.appendChild(ui.el('p', { class: 'desc', style: 'margin-top:.3rem', text: r.message }));
+  if (r.status === 'pending' && ctx.can('handle_verification')) {
+    const msg = ui.el('textarea', { class: 'textarea', attrs: { placeholder: 'Mesaj opțional pentru utilizator (apare la refuz)' }, style: 'margin-top:.6rem' });
+    card.appendChild(msg);
+    const btns = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem' });
+    const mk = (action, label, kind, icon) => ui.el('button', { class: 'btn btn-sm ' + kind, onclick: async () => {
+      try { await api.decideVerification(r.id, action, msg.value); ui.toast('Decizie trimisă.', 'ok'); reload(); }
+      catch (er) { ui.toast((er && er.message) || 'Eroare.', 'err'); }
+    } }, [ui.icon(icon, { size: 14 }), document.createTextNode(label)]);
+    btns.append(mk('approve', 'Aprobă', 'btn-primary', 'check'), mk('ignore', 'Ignoră', '', 'info'), mk('reject', 'Refuză', 'btn-danger', 'close'));
+    card.appendChild(btns);
+  }
+  return card;
+}
+
+/* ---------- 3. Fișiere ---------- */
+async function files(ctx) {
+  const wrap = ui.el('div', {});
+  const out = ui.el('div');
+  wrap.appendChild(out);
+  async function load() {
+    clear(out); out.appendChild(ui.tableSkeleton(7, 5));
+    try {
+      const { files: fs } = await api.adminFiles();
+      clear(out);
+      const tbl = ui.el('div', { class: 'table-wrap' });
+      const t = ui.el('table', { class: 'tbl' });
+      const cols = ['ShareID', 'Nume', 'Încărcător', 'PIN', 'Descărcări', 'Stare', 'Hash', 'Acțiuni'];
+      t.appendChild(ui.el('thead', {}, [ui.el('tr', {}, cols.map(c => ui.el('th', { text: c })))]));
+      const tb = ui.el('tbody');
+      fs.forEach(f => tb.appendChild(fileRow(f, ctx, load)));
+      t.appendChild(tb); tbl.appendChild(t); out.appendChild(tbl);
+      ui.attachTips(out);
+    } catch (e) { clear(out); out.appendChild(ui.el('div', { class: 'empty', text: (e && e.message) || 'Eroare.' })); }
+  }
+  await load();
+  return wrap;
+}
+function fileRow(f, ctx, reload) {
+  const tr = ui.el('tr');
+  tr.appendChild(ui.el('td', { class: 'mono', text: f.share_id }));
+  tr.appendChild(ui.el('td', { text: f.name }));
+  const up = ui.el('td');
+  if (f.anonymous) up.appendChild(ui.el('span', { class: 'tag-inexistent', text: 'ANONIM' }));
+  else if (f.uploader_real && f.uploader_real.username) { const a = ui.el('a', { text: '@' + f.uploader_real.username, attrs: { href: profileHref(f.uploader_real.username) } }); up.appendChild(a); }
+  else up.appendChild(ui.el('span', { class: 'muted', text: '—' }));
+  tr.appendChild(up);
+  const pinTd = ui.el('td');
+  pinTd.appendChild(ui.el('span', { class: 'chip' + (f.has_pin ? ' on' : ''), text: f.has_pin ? 'da' : 'nu' }));
+  if (ctx.can('view_pin')) pinTd.appendChild(ui.el('button', { class: 'link-btn', text: 'Arată', style: 'margin-left:.4rem;font-size:.82rem', onclick: () => showPin(f.share_id) }));
+  tr.appendChild(pinTd);
+  tr.appendChild(ui.el('td', { text: String(f.download_count || 0) }));
+  const stTd = ui.el('td');
+  if (f.status === 'inexistent') stTd.appendChild(ui.el('span', { class: 'tag-inexistent', text: 'Inexistent' }));
+  else { stTd.appendChild(ui.el('span', { class: 'chip on', text: 'Activ' })); if (f.expires_at) stTd.appendChild(ui.el('div', { class: 'muted', style: 'font-size:.78rem', text: 'expiră în ' + ui.timeUntil(f.expires_at) })); }
+  tr.appendChild(stTd);
+  const hashTd = ui.el('td');
+  if (f.sha256) { const h = ui.el('span', { class: 'mono muted', text: f.sha256.slice(0, 10) + '…' }); h.setAttribute('title', f.sha256); hashTd.appendChild(h); hashTd.appendChild(ui.el('button', { class: 'icon-btn btn-sm', attrs: { 'aria-label': 'Copiază hash' }, onclick: () => ui.copyText(f.sha256, 'Hash copiat') }, [ui.icon('copy', { size: 14 })])); }
+  else hashTd.appendChild(ui.el('span', { class: 'muted', text: '—' }));
+  tr.appendChild(hashTd);
+  const ac = ui.el('td');
+  const actRow = ui.el('div', { class: 'by', style: 'display:flex;gap:.35rem;flex-wrap:wrap' });
+  actRow.appendChild(ui.el('button', { class: 'btn btn-sm', onclick: () => openFileDetail(f) }, [ui.icon('eye', { size: 14 }), document.createTextNode('Detalii')]));
+  if (ctx.can('*') && f.status === 'active') {
+    actRow.appendChild(ui.el('button', { class: 'btn btn-sm', onclick: () => regenPinAdmin(f.share_id, reload) }, [ui.icon('refresh', { size: 14 }), document.createTextNode('PIN')]));
+    actRow.appendChild(ui.el('button', { class: 'btn btn-sm', onclick: () => setPinAdmin(f.share_id, reload) }, [ui.icon('key', { size: 14 }), document.createTextNode('Set')]));
+    actRow.appendChild(ui.el('button', { class: 'btn btn-sm btn-danger', onclick: () => delAdmin(f, reload) }, [ui.icon('trash', { size: 14 }), document.createTextNode('Șterge')]));
+  }
+  ac.appendChild(actRow.childNodes.length ? actRow : ui.el('span', { class: 'muted', text: '—' }));
+  tr.appendChild(ac);
+  return tr;
+}
+async function openFileDetail(f) {
+  const body = ui.el('div', { class: 'stack' });
+  body.appendChild(ui.skeletonLines(3));
+  const dr = ui.openDrawer({ title: f.name, body });
+  try {
+    const d = await api.adminFileDetail(f.share_id);
+    clear(dr.body);
+    dr.body.appendChild(kv('ShareID', d.share_id));
+    const real = d.uploader_real || {};
+    dr.body.appendChild(kv('Trimis de', (d.anonymous ? 'ANONIM — ' : '') + [real.username && '@' + real.username, real.public_id, real.email].filter(Boolean).join(' · ')));
+    dr.body.appendChild(kv('Încărcat', ui.formatDate(d.created_at)));
+    dr.body.appendChild(kv('Expiră', d.expires_at ? ui.formatDate(d.expires_at) : '—'));
+    dr.body.appendChild(kv('Stare', d.status === 'active' ? 'activ' : 'inexistent' + (d.inexistent_reason ? ' (' + d.inexistent_reason + ')' : '')));
+    dr.body.appendChild(kv('Descriere', d.description || '—'));
+    dr.body.appendChild(kv('Comentariu', d.comment || '—'));
+    if (d.notes) dr.body.appendChild(kv('Notițe', d.notes));
+    dr.body.appendChild(ui.el('h3', { text: 'Cine a descărcat (' + (d.download_count || 0) + ')', style: 'margin:1rem 0 .4rem;font-size:1.15rem' }));
+    if (!d.downloads.length) dr.body.appendChild(ui.el('p', { class: 'muted', text: 'Nimeni încă.' }));
+    d.downloads.forEach(x => dr.body.appendChild(kv(ui.relativeTime(x.ts), '@' + (x.username || '?') + (x.public_id ? ' · ' + x.public_id : ''))));
+  } catch (er) {
+    clear(dr.body);
+    dr.body.appendChild(ui.el('div', { class: 'empty', text: (er && er.message) || 'Eroare.' }));
+  }
+}
+async function showPin(share_id) {
+  try { const { pin } = await api.adminFilePin(share_id); ui.openModal({ title: 'PIN fișier', body: ui.el('div', { class: 'mono', style: 'font-size:1.6rem;text-align:center', text: pin || 'fără PIN' }), actions: [{ label: 'Copiază', kind: 'btn-primary', onClick: ({ close }) => { if (pin) ui.copyText(pin, 'PIN copiat'); close(); } }, { label: 'Închide', kind: 'btn-ghost' }] }); }
+  catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+}
+async function regenPinAdmin(share_id, reload) {
+  const ok = await ui.confirmDialog({ title: 'Regenerează PIN?', confirmLabel: 'Regenerează', danger: true });
+  if (!ok) return;
+  try { await api.changePin(share_id, 'regenerate'); ui.toast('PIN regenerat.', 'ok'); if (reload) reload(); }
+  catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+}
+function setPinAdmin(share_id, reload) {
+  const pin = ui.pinBoxes();
+  ui.openModal({ title: 'Setează PIN', body: ui.el('div', { class: 'field' }, [ui.el('label', { text: 'PIN nou (6 cifre)' }), pin.wrap]), actions: [{ label: 'Renunță', kind: 'btn-ghost' }, { label: 'Setează', kind: 'btn-primary', onClick: async ({ close }) => { const v = pin.getValue(); if (!/^\d{6}$/.test(v)) { pin.setError(true); ui.toast('6 cifre.', 'err'); return; } try { await api.changePin(share_id, 'set', v); ui.toast('PIN setat.', 'ok'); close(); if (reload) reload(); } catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); } } }] });
+}
+async function delAdmin(f, reload) {
+  const ok = await ui.confirmDialog({ title: 'Ștergi fișierul?', message: f.name, confirmLabel: 'Șterge', danger: true });
+  if (!ok) return;
+  try { await api.deleteFile(f.share_id); ui.toast('Șters.', 'ok'); if (reload) reload(); }
+  catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+}
+
+/* ---------- 4. Istoric ---------- */
+async function historyTab(ctx) {
+  const wrap = ui.el('div', {});
+  const bar = ui.el('div', { class: 'by', style: 'display:flex;gap:.5rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap' });
+  const sel = ui.el('select', { class: 'select', style: 'max-width:220px' });
+  sel.appendChild(ui.el('option', { attrs: { value: '' }, text: 'Toate evenimentele' }));
+  EVENT_TYPES.forEach(t => sel.appendChild(ui.el('option', { attrs: { value: t }, text: EVENT_TITLES[t] })));
+  bar.appendChild(ui.el('span', { class: 'muted', text: 'Tip:' })); bar.appendChild(sel);
+  wrap.appendChild(bar);
+  const out = ui.el('div');
+  wrap.appendChild(out);
+  async function load() {
+    clear(out); out.appendChild(ui.tableSkeleton(4, 6));
+    try {
+      const { events } = await api.adminHistory(sel.value || '', 100);
+      clear(out);
+      const list = ui.el('div', { class: 'stack' });
+      events.forEach(e => list.appendChild(eventRow(e)));
+      out.appendChild(list);
+    } catch (er) { clear(out); out.appendChild(ui.el('div', { class: 'empty', text: (er && er.message) || 'Eroare.' })); }
+  }
+  sel.addEventListener('change', load);
+  load();
+  return wrap;
+}
+function eventRow(e) {
+  const r = ui.el('div', { class: 'card', attrs: { role: 'button', tabindex: '0' }, onclick: () => openEvent(e), style: 'cursor:pointer' });
+  const top = ui.el('div', { class: 'by', style: 'display:flex;justify-content:space-between;gap:.5rem;align-items:center' });
+  const left = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center' });
+  left.appendChild(typeIcon(e.type));
+  const actor = e.actor && e.actor.username ? '@' + e.actor.username : 'sistem';
+  left.appendChild(ui.el('strong', { text: actor }));
+  left.appendChild(ui.el('span', { class: 'muted', text: EVENT_TITLES[e.type] || e.type }));
+  if (e.file_name) left.appendChild(ui.el('span', { class: 'muted', text: '· ' + e.file_name }));
+  top.appendChild(left);
+  const t = ui.el('span', { class: 'muted', style: 'font-size:.82rem', text: ui.relativeTime(e.ts) });
+  t.setAttribute('title', ui.formatDate(e.ts));
+  top.appendChild(t);
+  r.appendChild(top);
+  return r;
+}
+function typeIcon(type) {
+  const map = { signup: 'user', upload: 'upload', download: 'download', file_edit: 'edit', file_delete: 'trash', file_inexistent: 'alert', pin_regenerate: 'refresh', pin_set: 'key', pin_viewed: 'eye', block: 'ban', unblock: 'shield', user_verified: 'check', user_unverified: 'close', admin_granted: 'shield', admin_revoked: 'shield', verification_request: 'info', verification_approved: 'check', verification_ignored: 'info', verification_rejected: 'alert', integrity_error: 'alert' };
+  return ui.icon(map[type] || 'list', { size: 16 });
+}
+async function openEvent(e) {
+  const body = ui.el('div', { class: 'stack' });
+  body.appendChild(ui.skeletonLines(3));
+  const dr = ui.openDrawer({ title: EVENT_TITLES[e.type] || e.type, body });
+  try {
+    const d = await api.adminHistoryDetail(e.id);
+    clear(dr.body);
+    dr.body.appendChild(kv('Tip', EVENT_TITLES[d.type] || d.type));
+    dr.body.appendChild(kv('Când', ui.formatDate(d.ts)));
+    const actor = d.actor || {};
+    const actorText = [actor.email, actor.public_id].filter(Boolean).join(' · ') || 'sistem';
+    dr.body.appendChild(kv('Actor', actorText));
+    if (d.file_name) dr.body.appendChild(kv('Fișier', d.file_name));
+    if (d.ip != null) dr.body.appendChild(kv('IP', String(d.ip)));
+    if (d.ua) dr.body.appendChild(kv('User-agent', d.ua));
+    if (d.meta && Object.keys(d.meta).length) dr.body.appendChild(kv('Meta', JSON.stringify(d.meta)));
+    if (d.type === 'verification_request' && d.verification) {
+      dr.body.appendChild(ui.el('div', { class: 'punch-line', style: 'margin:.6rem 0' }));
+      dr.body.appendChild(ui.el('h3', { text: 'Cerere de verificare', style: 'margin-bottom:.4rem' }));
+      dr.body.appendChild(kv('Telefon', d.verification.phone || '—'));
+      if (d.verification.message) dr.body.appendChild(kv('Mesaj', d.verification.message));
+      if (d.verification.status === 'pending') {
+        const msg = ui.el('textarea', { class: 'textarea', attrs: { placeholder: 'Mesaj opțional pentru utilizator' } });
+        dr.body.appendChild(ui.el('div', { class: 'field' }, [ui.el('label', { text: 'Mesaj' }), msg]));
+        const rid = d.meta && d.meta.request_id;
+        const btns = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;flex-wrap:wrap' });
+        const mk = (action, label, kind) => ui.el('button', { class: 'btn btn-sm ' + kind, onclick: async () => { try { await api.decideVerification(rid, action, msg.value); ui.toast('Decizie trimisă.', 'ok'); dr.close(); } catch (er) { ui.toast((er && er.message) || 'Eroare.', 'err'); } } }, [document.createTextNode(label)]);
+        btns.append(mk('approve', 'Aprobă', 'btn-primary'), mk('ignore', 'Ignoră', 'btn'), mk('reject', 'Refuză', 'btn-danger'));
+        dr.body.appendChild(btns);
+      } else {
+        dr.body.appendChild(kv('Stare', d.verification.status));
+      }
+    }
+    ui.attachTips(dr.body);
+  } catch (er) {
+    clear(dr.body);
+    dr.body.appendChild(ui.el('div', { class: 'empty', text: (er && er.message) || 'Eroare.' }));
+  }
+}
+function kv(k, v) {
+  const row = ui.el('div', { class: 'by', style: 'display:grid;grid-template-columns:110px 1fr;gap:.5rem;padding:.25rem 0;border-bottom:1px solid var(--ink-line)' });
+  row.appendChild(ui.el('span', { class: 'muted', text: k }));
+  const val = ui.el('span', { style: 'word-break:break-word' });
+  if (k === 'IP' || k === 'User-agent' || k === 'Meta') val.classList.add('mono');
+  val.textContent = v; // textContent — date de la server, dar sigure de afișat ca text
+  row.appendChild(val);
+  return row;
+}
+
+/* ---------- 5. Blocări ---------- */
+async function blocks(ctx) {
+  const wrap = ui.el('div', {});
+  const grid = ui.el('div', { class: 'grid cols-2', style: 'align-items:start' });
+  // formular
+  const form = ui.el('form', { class: 'card' });
+  form.appendChild(ui.el('h3', { text: 'Adaugă blocare', style: 'margin-bottom:.6rem' }));
+  const kindSel = ui.el('select', { class: 'select' });
+  kindSel.appendChild(ui.el('option', { attrs: { value: 'ip' }, text: 'IP' }));
+  kindSel.appendChild(ui.el('option', { attrs: { value: 'email' }, text: 'Email' }));
+  const valI = ui.el('input', { class: 'input', attrs: { placeholder: 'valoare', required: true } });
+  const reasonI = ui.el('input', { class: 'input', attrs: { placeholder: 'motiv (opțional)' } });
+  form.appendChild(field('Tip', kindSel));
+  form.appendChild(field('Valoare', valI));
+  form.appendChild(field('Motiv', reasonI));
+  form.appendChild(ui.el('button', { class: 'btn btn-primary btn-block', type: 'submit' }, [ui.icon('ban', { size: 16 }), document.createTextNode('Blochează')]));
+  grid.appendChild(form);
+  // listă
+  const listWrap = ui.el('div');
+  grid.appendChild(listWrap);
+  wrap.appendChild(grid);
+
+  async function load() {
+    clear(listWrap); listWrap.appendChild(ui.skeletonLines(3));
+    try {
+      const { blocks: bs } = await api.adminBlocks();
+      clear(listWrap);
+      const card = ui.el('div', { class: 'card' });
+      card.appendChild(ui.el('h3', { text: 'Blocări active', style: 'margin-bottom:.6rem' }));
+      if (!bs.length) { card.appendChild(ui.el('div', { class: 'empty', text: 'Nicio blocare.' })); }
+      const list = ui.el('div', { class: 'stack' });
+      bs.forEach(b => {
+        const row = ui.el('div', { class: 'by', style: 'display:flex;justify-content:space-between;gap:.5rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--ink-line)' });
+        const left = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center;min-width:0' });
+        left.appendChild(ui.el('span', { class: 'chip', text: b.kind }));
+        const v = ui.el('span', { class: 'mono', text: b.value, style: 'word-break:break-all' });
+        left.appendChild(v);
+        if (b.reason) left.appendChild(ui.el('span', { class: 'muted', text: '— ' + b.reason }));
+        row.appendChild(left);
+        row.appendChild(ui.el('button', { class: 'btn btn-sm', type: 'button', attrs: { 'data-testid': 'block-pdf' }, onclick: () => downloadBlockPdf({ id: b.id, username: null }) }, [ui.icon('download', { size: 14 }), document.createTextNode('PDF')]));
+        if (ctx.can('unblock')) row.appendChild(ui.el('button', { class: 'icon-btn btn-sm', attrs: { 'aria-label': 'Deblochează' }, onclick: () => unblock(b.id) }, [ui.icon('close', { size: 14 })]));
+        list.appendChild(row);
+      });
+      card.appendChild(list);
+      listWrap.appendChild(card);
+    } catch (e) { clear(listWrap); listWrap.appendChild(ui.el('div', { class: 'empty', text: (e && e.message) || 'Eroare.' })); }
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const r = await api.addBlock({ kind: kindSel.value, value: valI.value.trim(), reason: reasonI.value.trim() }); ui.toast('Blocat. Descarc PDF-ul „De ce am fost blocat?”…', 'ok'); valI.value = ''; reasonI.value = ''; await downloadBlockPdf(r); load(); }
+    catch (er) { ui.toast((er && er.message) || 'Eroare.', 'err'); }
+  });
+  async function unblock(id) {
+    const ok = await ui.confirmDialog({ title: 'Deblochez?', confirmLabel: 'Deblochează', danger: true });
+    if (!ok) return;
+    try { await api.removeBlock(id); ui.toast('Deblocat.', 'ok'); load(); }
+    catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+  }
+  load();
+  return wrap;
+}
+
+/* ---------- 6. Admini ---------- */
+async function admins(ctx) {
+  const wrap = ui.el('div', {});
+  const form = ui.el('form', { class: 'card', style: 'margin-bottom:1.25rem' });
+  form.appendChild(ui.el('h3', { text: 'Adaugă admin', style: 'margin-bottom:.6rem' }));
+  form.appendChild(ui.el('p', { class: 'muted', text: 'După email. Primește automat #2ADM, #3ADM…', style: 'margin-bottom:.6rem' }));
+  const emailI = ui.el('input', { class: 'input', attrs: { type: 'email', placeholder: 'email@exemplu.ro', required: true } });
+  form.appendChild(field('Email', emailI));
+  form.appendChild(ui.el('button', { class: 'btn btn-primary', type: 'submit' }, [ui.icon('plus', { size: 16 }), document.createTextNode('Adaugă')]));
+  wrap.appendChild(form);
+
+  const out = ui.el('div');
+  wrap.appendChild(out);
+  // listăm adminii din adminUsers (rol admin/super_admin)
+  async function load() {
+    clear(out); out.appendChild(ui.tableSkeleton(4, 3));
+    try {
+      const { users: us } = await api.adminUsers(false);
+      clear(out);
+      const adm = us.filter(u => u.role === 'admin' || u.role === 'super_admin');
+      const tbl = ui.el('div', { class: 'table-wrap' });
+      const t = ui.el('table', { class: 'tbl' });
+      t.appendChild(ui.el('thead', {}, [ui.el('tr', {}, [ui.el('th', { text: '#ID' }), ui.el('th', { text: 'Email' }), ui.el('th', { text: 'Username' }), ui.el('th', { text: 'Rol' }), ui.el('th', { text: '' })])]));
+      const tb = ui.el('tbody');
+      adm.forEach(u => {
+        const tr = ui.el('tr');
+        tr.appendChild(ui.el('td', { class: 'mono', text: u.public_id }));
+        tr.appendChild(ui.el('td', { text: u.email }));
+        tr.appendChild(ui.el('td', {}, [ui.el('a', { text: '@' + u.username, attrs: { href: profileHref(u.username) } })]));
+        tr.appendChild(ui.el('td', { text: roleLabel(u.role) }));
+        const ac = ui.el('td');
+        if (u.role !== 'super_admin') ac.appendChild(ui.el('button', { class: 'btn btn-sm btn-danger', onclick: () => removeAdm(u.email) }, [ui.icon('trash', { size: 14 }), document.createTextNode('Scoate')]));
+        else ac.appendChild(ui.el('span', { class: 'muted', text: '—' }));
+        tr.appendChild(ac); tb.appendChild(tr);
+      });
+      t.appendChild(tb); tbl.appendChild(t); out.appendChild(tbl);
+    } catch (e) { clear(out); out.appendChild(ui.el('div', { class: 'empty', text: (e && e.message) || 'Eroare.' })); }
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const r = await api.addAdmin(emailI.value.trim()); ui.toast('Admin adăugat: ' + r.public_id, 'ok'); emailI.value = ''; load(); }
+    catch (er) { ui.toast((er && er.message) || 'Eroare.', 'err'); }
+  });
+  async function removeAdm(email) {
+    const ok = await ui.confirmDialog({ title: 'Scoți adminul?', message: email, confirmLabel: 'Scoate', danger: true });
+    if (!ok) return;
+    try { await api.removeAdmin(email); ui.toast('Admin scos.', 'ok'); load(); }
+    catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+  }
+  load();
+  return wrap;
+}
+
+function field(label, input) {
+  const wrap = ui.el('div', { class: 'field' });
+  wrap.appendChild(ui.el('label', { text: label }));
+  wrap.appendChild(input);
+  return wrap;
+}
