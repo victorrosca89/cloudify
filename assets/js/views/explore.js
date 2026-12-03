@@ -12,7 +12,7 @@ export async function render(ctx) {
 
   const root = ui.el('section', { class: 'section' });
   const c = ui.el('div', { class: 'container' });
-  c.appendChild(ui.el('h1', { text: 'Explorează', style: 'margin-bottom:1rem' }));
+  c.appendChild(ui.el('h1', { text: 'Explorează' }));
 
   // bară filtre
   const bar = ui.el('div', { class: 'card', style: 'margin-bottom:1.25rem' });
@@ -68,14 +68,13 @@ export async function render(ctx) {
       [...(dir.users || []), ...(data.users || [])].forEach(u => { if (!seen.has(u.username)) { seen.add(u.username); allUsers.push(u); } });
       data.users = allUsers;
       if (data.users && data.users.length) {
-        results.appendChild(ui.el('h3', { text: 'Utilizatori', style: 'margin:.5rem 0' }));
+        results.appendChild(ui.el('h3', { class: 'sec-h', text: 'Utilizatori' }));
         const ug = ui.el('div', { class: 'grid cols-3', style: 'margin-bottom:1.25rem' });
         data.users.forEach(usr => {
           const card = ui.el('a', { class: 'card hover', attrs: { href: '#/u/' + usr.username } });
           const line = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center' });
           if (usr.online != null) line.appendChild(ui.onlineDot(usr.online));
-          line.appendChild(document.createTextNode('@'));
-          line.appendChild(ui.el('span', { text: usr.username, style: 'font-weight:700' }));
+          line.appendChild(ui.el('span', { text: '@' + usr.username, style: 'font-weight:700' }));
           line.appendChild(ui.badgesFor(usr.badges || []));
           card.appendChild(line);
           card.appendChild(ui.el('div', { class: 'mono muted', text: usr.public_id, style: 'margin-top:.4rem' }));
@@ -84,7 +83,7 @@ export async function render(ctx) {
         results.appendChild(ug);
       }
       if (data.files && data.files.length) {
-        results.appendChild(ui.el('h3', { text: 'Fișiere', style: 'margin:.5rem 0' }));
+        results.appendChild(ui.el('h3', { class: 'sec-h', text: 'Fișiere' }));
         const fg = ui.el('div', { class: 'file-grid' });
         data.files.forEach(f => fg.appendChild(fileCard(f, ctx)));
         results.appendChild(fg);

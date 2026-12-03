@@ -192,18 +192,27 @@ async function onAuthChange(fbUser) {
 }
 
 /* ---------- ping live + notificări ---------- */
+// Conversația deschisă acum pe ecran (doar dacă tab-ul e vizibil): despre ea nu mai arătăm notificări
+function openConversation() {
+  if (isAdminPage || document.hidden) return null;
+  const { name, param } = parseHash();
+  if (name !== 'messages' || !param) return null;
+  try { return decodeURIComponent(param); } catch { return param; }
+}
 let hbTimer = null;
 function startHeartbeat() {
   stopHeartbeat();
   const tick = async () => {
     if (!state.user || state.suspended) return;
     try {
-      const r = await api.ping();
+      const r = await api.ping(openConversation());
       if (!r) return;
       setOnline(r.online);
       if (typeof r.messages_unread === 'number') setMsgUnread(r.messages_unread);
       if (typeof r.unread === 'number') {
-        if (r.unread > state.unread && r.latest) {
+        const cur = openConversation();
+        const fromOpenChat = !!(cur && r.latest && r.latest.link === '#/messages/' + encodeURIComponent(cur));
+        if (r.unread > state.unread && r.latest && !fromOpenChat) {
           // tab în fundal => notificare de sistem; tab activ => toast
           if (document.hidden && notify.permission() === 'granted') notify.show({ title: r.latest.title, body: r.latest.message, link: r.latest.link || '', tag: 'cfy-' + r.unread }, openLink);
           else ui.toast(r.latest.title + ' — ' + r.latest.message, 'info', 6500);
@@ -216,7 +225,7 @@ function startHeartbeat() {
   hbTimer = setInterval(tick, 20000);
   document.addEventListener('visibilitychange', onVisible);
 }
-function onVisible() { if (!document.hidden && state.user) { api.ping().then(r => { if (r) { setOnline(r.online); setUnread(r.unread || 0); } }).catch(() => {}); } }
+function onVisible() { if (!document.hidden && state.user) { api.ping(openConversation()).then(r => { if (r) { setOnline(r.online); setUnread(r.unread || 0); } }).catch(() => {}); } }
 function stopHeartbeat() { if (hbTimer) clearInterval(hbTimer); hbTimer = null; document.removeEventListener('visibilitychange', onVisible); }
 
 function setMsgUnread(n) {
@@ -482,7 +491,9 @@ async function route() {
     case 'code': viewFn = () => vCode({ ...ctx, param }); break;
     case 'share': viewFn = () => vShare(ctx); break;
     case 'published': viewFn = () => vPublished(ctx); break;
-    case 'messages': viewFn = () => vMessages({ ...ctx, param }); break;
+    case 'messages':
+      if (param && state.user) api.ping(openConversation()).then(r => { if (r) { setUnread(r.unread || 0); if (typeof r.messages_unread === 'number') setMsgUnread(r.messages_unread); } }).catch(() => {});
+      viewFn = () => vMessages({ ...ctx, param }); break;
     case 'upload': viewFn = () => vUpload(ctx); break;
     case 'myfiles': viewFn = () => vMyFiles(ctx); break;
     case 'u': viewFn = () => vProfile({ ...ctx, username: param }); break;

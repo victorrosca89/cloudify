@@ -576,58 +576,71 @@ function kv(k, v) {
 
 /* ---------- 5. Blocări ---------- */
 async function blocks(ctx) {
-  const wrap = ui.el('div', {});
-  const grid = ui.el('div', { class: 'grid cols-2', style: 'align-items:start' });
-  // formular
-  const form = ui.el('form', { class: 'card' });
-  form.appendChild(ui.el('h3', { text: 'Adaugă blocare', style: 'margin-bottom:.6rem' }));
-  const kindSel = ui.el('select', { class: 'select' });
-  kindSel.appendChild(ui.el('option', { attrs: { value: 'ip' }, text: 'IP' }));
-  kindSel.appendChild(ui.el('option', { attrs: { value: 'email' }, text: 'Email' }));
-  const valI = ui.el('input', { class: 'input', attrs: { placeholder: 'valoare', required: true } });
-  const reasonI = ui.el('input', { class: 'input', attrs: { placeholder: 'motiv (opțional)' } });
-  form.appendChild(field('Tip', kindSel));
-  form.appendChild(field('Valoare', valI));
-  form.appendChild(field('Motiv', reasonI));
-  form.appendChild(ui.el('button', { class: 'btn btn-primary btn-block', type: 'submit' }, [ui.icon('ban', { size: 16 }), document.createTextNode('Blochează')]));
-  grid.appendChild(form);
-  // listă
+  const wrap = ui.el('div', { class: 'blk' });
+
+  // --- formular compact: tipul (email / IP) se recunoaște automat din valoare ---
+  const form = ui.el('form', { class: 'card blk-form', attrs: { novalidate: 'true' } });
+  form.appendChild(ui.el('h3', { text: 'Adaugă blocare' }));
+  const fields = ui.el('div', { class: 'blk-fields' });
+  const valI = ui.el('input', { class: 'input', attrs: { placeholder: 'email sau adresă IP', required: true, autocomplete: 'off', 'aria-label': 'Email sau IP' } });
+  const reasonI = ui.el('input', { class: 'input', attrs: { placeholder: 'motiv (opțional)', maxlength: '200', 'aria-label': 'Motiv' } });
+  const addBtn = ui.el('button', { class: 'btn btn-primary', type: 'submit' }, [ui.icon('ban', { size: 16 }), document.createTextNode('Blochează')]);
+  fields.append(field('Email sau IP', valI), field('Motiv', reasonI), ui.el('div', { class: 'field blk-submit' }, [ui.el('label', { html: '&nbsp;' }), addBtn]));
+  form.appendChild(fields);
+  wrap.appendChild(form);
+
+  // --- listă ---
+  const card = ui.el('div', { class: 'card blk-list-card' });
+  const title = ui.el('h3', { text: 'Blocări active' });
+  const count = ui.el('span', { class: 'blk-count', text: '' });
+  card.appendChild(ui.el('div', { class: 'blk-title' }, [title, count]));
   const listWrap = ui.el('div');
-  grid.appendChild(listWrap);
-  wrap.appendChild(grid);
+  card.appendChild(listWrap);
+  wrap.appendChild(card);
+
+  const kindOf = (v) => (v.includes('@') ? 'email' : 'ip');
+  const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  const validIp = (v) => /^(\d{1,3}\.){3}\d{1,3}$/.test(v) || (/^[0-9a-f:]+$/i.test(v) && v.includes(':'));
 
   async function load() {
     clear(listWrap); listWrap.appendChild(ui.skeletonLines(3));
     try {
       const { blocks: bs } = await api.adminBlocks();
       clear(listWrap);
-      const card = ui.el('div', { class: 'card' });
-      card.appendChild(ui.el('h3', { text: 'Blocări active', style: 'margin-bottom:.6rem' }));
-      if (!bs.length) { card.appendChild(ui.el('div', { class: 'empty', text: 'Nicio blocare.' })); }
-      const list = ui.el('div', { class: 'stack' });
+      bs.sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
+      count.textContent = bs.length ? String(bs.length) : '';
+      if (!bs.length) { listWrap.appendChild(ui.el('div', { class: 'empty', text: 'Nicio blocare activă.' })); return; }
+      const list = ui.el('div', { class: 'blk-table', attrs: { role: 'table' } });
+      list.appendChild(ui.el('div', { class: 'blk-row blk-head', attrs: { role: 'row' } }, [
+        ui.el('div', { text: 'Email / IP', attrs: { role: 'columnheader' } }), ui.el('div', { text: 'Motiv', attrs: { role: 'columnheader' } }),
+        ui.el('div', { text: 'Data', attrs: { role: 'columnheader' } }), ui.el('div', { text: 'Acțiuni', attrs: { role: 'columnheader' }, class: 'blk-actions-h' }),
+      ]));
       bs.forEach(b => {
-        const row = ui.el('div', { class: 'by', style: 'display:flex;justify-content:space-between;gap:.5rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--ink-line)' });
-        const left = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center;min-width:0' });
-        left.appendChild(ui.el('span', { class: 'chip', text: b.kind }));
-        const v = ui.el('span', { class: 'mono', text: b.value, style: 'word-break:break-all' });
-        left.appendChild(v);
-        if (b.reason) left.appendChild(ui.el('span', { class: 'muted', text: '— ' + b.reason }));
-        row.appendChild(left);
-        row.appendChild(ui.el('button', { class: 'btn btn-sm', type: 'button', attrs: { 'data-testid': 'block-pdf' }, onclick: () => downloadBlockPdf({ id: b.id, username: null }) }, [ui.icon('download', { size: 14 }), document.createTextNode('PDF')]));
-        if (ctx.can('unblock')) row.appendChild(ui.el('button', { class: 'icon-btn btn-sm', attrs: { 'aria-label': 'Deblochează' }, onclick: () => unblock(b.id) }, [ui.icon('close', { size: 14 })]));
-        list.appendChild(row);
+        const actions = ui.el('div', { class: 'blk-actions' });
+        actions.appendChild(ui.el('button', { class: 'btn btn-sm', type: 'button', attrs: { 'data-testid': 'block-pdf' }, onclick: () => downloadBlockPdf({ id: b.id, username: null }) }, [ui.icon('download', { size: 14 }), document.createTextNode('PDF')]));
+        if (ctx.can('unblock')) actions.appendChild(ui.el('button', { class: 'btn btn-sm', type: 'button', attrs: { 'aria-label': 'Deblochează ' + b.value }, onclick: () => unblock(b.id, b.value) }, [ui.icon('close', { size: 14 }), document.createTextNode('Deblochează')]));
+        list.appendChild(ui.el('div', { class: 'blk-row', attrs: { role: 'row' } }, [
+          ui.el('div', { class: 'blk-val mono', text: b.value, attrs: { role: 'cell', 'data-label': 'Email / IP' } }),
+          ui.el('div', { class: 'blk-reason' + (b.reason ? '' : ' muted'), text: b.reason || '—', attrs: { role: 'cell', 'data-label': 'Motiv' } }),
+          ui.el('div', { class: 'blk-date muted', text: b.created_at ? ui.formatDate(b.created_at) : '—', attrs: { role: 'cell', 'data-label': 'Data' } }),
+          ui.el('div', { attrs: { role: 'cell' } }, [actions]),
+        ]));
       });
-      card.appendChild(list);
-      listWrap.appendChild(card);
+      listWrap.appendChild(list);
     } catch (e) { clear(listWrap); listWrap.appendChild(ui.el('div', { class: 'empty', text: (e && e.message) || 'Eroare.' })); }
   }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api.addBlock({ kind: kindSel.value, value: valI.value.trim(), reason: reasonI.value.trim() }); ui.toast('Blocat. Descarc PDF-ul „De ce am fost blocat?”…', 'ok'); valI.value = ''; reasonI.value = ''; await downloadBlockPdf(r); load(); }
+    const value = valI.value.trim().toLowerCase();
+    const kind = kindOf(value);
+    if (!value || (kind === 'email' ? !validEmail(value) : !validIp(value))) { ui.toast('Scrie un email valid sau o adresă IP validă.', 'err'); valI.focus(); return; }
+    addBtn.disabled = true;
+    try { const r = await api.addBlock({ kind, value, reason: reasonI.value.trim() }); ui.toast('Blocat. Descarc PDF-ul „De ce am fost blocat?”…', 'ok'); valI.value = ''; reasonI.value = ''; await downloadBlockPdf(r); load(); }
     catch (er) { ui.toast((er && er.message) || 'Eroare.', 'err'); }
+    finally { addBtn.disabled = false; }
   });
-  async function unblock(id) {
-    const ok = await ui.confirmDialog({ title: 'Deblochez?', confirmLabel: 'Deblochează', danger: true });
+  async function unblock(id, value) {
+    const ok = await ui.confirmDialog({ title: 'Deblochez?', message: value, confirmLabel: 'Deblochează', danger: true });
     if (!ok) return;
     try { await api.removeBlock(id); ui.toast('Deblocat.', 'ok'); load(); }
     catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }

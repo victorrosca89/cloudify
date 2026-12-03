@@ -129,7 +129,7 @@ export const myVerification = () => req('/api/me/verification');
 export const notifications = () => req('/api/me/notifications');
 export const readNotification = (id) => req(`/api/me/notifications/${id}/read`, { method: 'POST' });
 export const readAllNotifications = () => req('/api/me/notifications/read-all', { method: 'POST' });
-export const ping = () => req('/api/ping', { method: 'POST', skipToast: true });
+export const ping = (openConv) => req('/api/ping', { method: 'POST', skipToast: true, body: openConv ? { open_conv: openConv } : {} });
 export const directory = (q = '', limit = 8) => req(`/api/directory?q=${encodeURIComponent(q)}&limit=${limit}`, { skipToast: true });
 export const stats = () => req('/api/stats', { skipToast: true });
 export const suspension = () => req('/api/suspension', { skipToast: true });

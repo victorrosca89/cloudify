@@ -15,7 +15,7 @@ export async function render(ctx) {
   c.appendChild(ui.el('p', { class: 'muted', text: isAdmin ? 'Limită: până la 4 GB pe fișier.' : 'Limită: 500 MB pe fișier.', style: 'margin-bottom:.5rem' }));
   c.appendChild(ui.el('p', { class: 'hint', style: 'margin-bottom:1.25rem', text: 'Fișierele se șterg automat după maxim ' + api.RETENTION_HOURS + ' de ore. Dacă serverul are trafic mic intră în hibernare și fișierele pot dispărea mai devreme.' }));
 
-  const layout = ui.el('div', { class: 'grid cols-2', style: 'align-items:start' });
+  const layout = ui.el('div', { class: 'grid cols-2 upload-layout', style: 'align-items:start' });
 
   // stânga: dropzone + coadă
   const left = ui.el('div', {});
