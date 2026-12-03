@@ -56,8 +56,10 @@ async function req(path, { method = 'GET', body, headers, allowNoAuth = false, s
       if (body instanceof FormData) opts.body = body;
       else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
     }
-    try { return { r: await fetch(API_BASE + path, opts) }; }
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), (body instanceof FormData) ? 300000 : 45000);
+    try { return { r: await fetch(API_BASE + path, { ...opts, signal: ctl.signal }) }; }
     catch { return { netErr: true }; }
+    finally { clearTimeout(to); }
   };
   let res = await send(false);
   if (res.noSession) { if (unauthorizedHandler) unauthorizedHandler(false); throw new ApiError('Autentificare necesară.', 401); }

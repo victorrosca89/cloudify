@@ -655,3 +655,149 @@ body.admin.dark .bubble.mine { background: color-mix(in srgb, var(--orange) 35%,
 .cover-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 2px solid var(--ink); border-radius: var(--r); background: var(--cream-2); }
 .cover-ph { aspect-ratio: 16 / 9; display: grid; place-items: center; border: 2px dashed var(--ink-line); border-radius: var(--r); color: var(--ink-soft); }
 @media (max-width: 820px) { .msg-layout.has-thread .msg-head a[aria-label="Înapoi"] { display: inline-grid !important; } }
+
+/* ============================================================
+   Strat responsive + stabilitate (telefon, tabletă, laptop, PC, ecrane mari)
+   Pus la sfârșit, ca să corecteze regulile de mai sus fără să le rescrie.
+   ============================================================ */
+
+/* --- 0. Siguranță: conținutul NU mai poate rămâne invizibil (pagină albă) ---
+   Starea de pornire (opacity:0) nu mai depinde de JavaScript: animația „riseIn” pornește doar din CSS
+   și se termină mereu în starea vizibilă. */
+@keyframes riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.cascade > * { opacity: 1; transform: none; animation: riseIn .4s ease both; }
+.cascade.in > * { animation: riseIn .4s ease both; }
+.cascade > *:nth-child(2) { animation-delay: 40ms; } .cascade > *:nth-child(3) { animation-delay: 80ms; }
+.cascade > *:nth-child(4) { animation-delay: 120ms; } .cascade > *:nth-child(5) { animation-delay: 160ms; }
+.cascade > *:nth-child(6) { animation-delay: 200ms; } .cascade > *:nth-child(n+7) { animation-delay: 240ms; }
+
+/* --- 1. Bază stabilă --- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: calc(var(--nav-h) + 12px); }
+html, body { max-width: 100%; overflow-x: clip; }
+body { font-size: clamp(15.5px, .35vw + 14.6px, 17px); min-height: 100vh; min-height: 100dvh; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+img, svg, video, canvas { max-width: 100%; }
+p, li, dd, h1, h2, h3, h4, .card, .desc { overflow-wrap: anywhere; }
+.grid > *, .hero-grid > *, .about-strip > *, .msg-layout > *, .file-grid > * { min-width: 0; }
+
+/* Subsolul rămâne jos pe pagini scurte, bara de sus rămâne fixă la derulare */
+#app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+#app > #view { flex: 1 0 auto; width: 100%; min-width: 0; }
+#app > .nav, #app > .foot { flex: none; }
+.nav { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); padding-top: env(safe-area-inset-top); height: calc(var(--nav-h) + env(safe-area-inset-top)); }
+.nav .container { min-width: 0; height: 100%; }
+.brand { min-width: 0; }
+.brand-logo-nav { max-width: 38vw; object-fit: contain; }
+.nav-actions { min-width: 0; flex: 0 1 auto; gap: .6rem; }
+.icon-btn, .nav-user, .nav-search { flex: none; }
+.nav-user { max-width: 100%; }
+.nav-user .nav-user-ico { display: none; }
+.nav-spacer { min-width: 0; }
+.foot { padding-bottom: calc(2.5rem + env(safe-area-inset-bottom)); }
+.foot-links { row-gap: .6rem; }
+
+.view { min-width: 0; }
+.container { width: min(100% - 2.5rem, var(--maxw)); }
+.container.narrow { width: min(100% - 2.5rem, 820px); }
+.container.tight { width: min(100% - 2rem, 760px); }
+.section { padding: clamp(2rem, 6vw, 5.5rem) 0; }
+.grid { gap: clamp(1rem, 2.4vw, 1.75rem); }
+
+/* Tabele: se derulează în interiorul lor, niciodată pagina */
+.table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap table.tbl { min-width: 560px; }
+
+/* Modale, sertare, notificări: încap pe orice ecran */
+.modal-back { padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); }
+.modal { max-height: 88vh; max-height: 88dvh; }
+.drawer { height: 100vh; height: 100dvh; width: min(100%, 460px); }
+.drawer-body { max-height: calc(100dvh - 70px); }
+.toast-wrap { right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); }
+.mobile-nav { height: 100vh; height: 100dvh; padding-top: max(1rem, env(safe-area-inset-top)); padding-bottom: max(1rem, env(safe-area-inset-bottom)); overflow-y: auto; }
+
+/* Câmpuri: 16px împiedică zoom-ul automat pe iPhone; țintă de atingere confortabilă */
+.input, .textarea, .select, input, textarea, select { font-size: max(16px, 1em); max-width: 100%; }
+@media (pointer: coarse) { .btn, .chip, .tab, .icon-btn, .nav-user { min-height: 44px; } .icon-btn { min-width: 44px; } }
+
+/* Ecrane foarte mari: conținut centrat, lizibil */
+@media (min-width: 1600px) { :root { --maxw: 1320px; } body.admin .container { max-width: 1560px; } }
+@media (min-width: 2200px) { body { font-size: 18px; } :root { --maxw: 1440px; } }
+
+/* --- 2. Laptop mic / tabletă lățime (≤ 1100px) --- */
+@media (max-width: 1100px) {
+  .nav-search input { width: 150px; }
+  .nav-actions { gap: .45rem; }
+}
+
+/* --- 3. Tabletă (≤ 900px): meniu hamburger, fără elemente care nu încap --- */
+@media (max-width: 900px) {
+  :root { --nav-h: 68px; }
+  .nav-search { display: none; }
+  .menu-btn { display: inline-flex; }
+  .live-pill, .hide-sm { display: none !important; }
+  .nav .container { gap: .5rem; }
+  .brand-logo-nav { height: 44px; }
+  .cols-3, .cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-grid, .about-strip { grid-template-columns: minmax(0, 1fr); }
+  .msg-layout { min-height: 0; }
+}
+
+/* --- 4. Telefon (≤ 720px) --- */
+@media (max-width: 720px) {
+  .cols-2, .cols-3, .cols-4 { grid-template-columns: minmax(0, 1fr); }
+  .container, .container.narrow, .container.tight { width: min(100% - 2rem, var(--maxw)); }
+  .hero .cta-row .btn { flex: 1 1 100%; }
+  .file-grid { grid-template-columns: minmax(0, 1fr); }
+  .toast-wrap { left: max(.75rem, env(safe-area-inset-left)); right: max(.75rem, env(safe-area-inset-right)); width: auto; }
+  .modal-foot { flex-wrap: wrap; } .modal-foot .btn { flex: 1 1 auto; }
+  .foot .container { flex-direction: column; align-items: flex-start; }
+  .pv-pdf { height: 60vh; }
+  .modal-head, .modal-body, .modal-foot { padding-inline: 1rem; }
+}
+
+/* --- 5. Telefon mic (≤ 560px): în bara de sus rămân doar iconițele esențiale --- */
+@media (max-width: 560px) {
+  :root { --nav-h: 62px; }
+  .brand-logo-nav { height: 36px; max-width: 34vw; }
+  .nav .container { gap: .35rem; }
+  .nav-actions { gap: .35rem; }
+  .icon-btn { width: 38px; height: 38px; }
+  .nav-user { padding: 0 .45rem; height: 38px; }
+  .nav-user .uname, .nav-user .badge-admin, .nav-user .badge-verified, .nav-user .chev { display: none; }
+  .nav-user .nav-user-ico { display: block; width: 20px; height: 20px; }
+  .icon-btn .dot { top: -7px; right: -7px; }
+  .steps-row { gap: .35rem; } .steps-row li + li::before { width: 10px; }
+  body.admin .tabs { margin-inline: -1rem; padding-inline: 1rem; }
+}
+@media (max-width: 360px) { .brand-logo-nav { max-width: 30vw; } .icon-btn { width: 36px; height: 36px; } }
+
+/* --- 6. Telefon în orizontal / ecrane joase --- */
+@media (max-height: 480px) and (orientation: landscape) {
+  :root { --nav-h: 56px; }
+  .section { padding: 1.25rem 0; }
+  .modal { max-height: 94dvh; }
+}
+
+/* --- 7. Ecranul „BLOCAT” (cont suspendat): fără meniu, fără subsol --- */
+.boot-loading { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: .6rem; text-align: center; padding: 2rem; color: var(--ink-soft); font-weight: 700; }
+body.admin.dark .boot-loading { color: color-mix(in srgb, var(--cream) 80%, var(--ink)); }
+
+.lock-screen { flex: 1 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--cream); color: var(--ink);
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+.lock-top { display: flex; justify-content: flex-end; }
+.lock-center { flex: 1; display: grid; place-items: center; padding: 1rem 0 2rem; }
+.lock-card { width: min(100%, 520px); text-align: center; background: var(--cream); border: 2px solid var(--ink); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: clamp(1.5rem, 5vw, 2.6rem); }
+.lock-stamp { display: inline-flex; flex-direction: column; align-items: center; gap: .6rem; margin-bottom: 1.1rem; }
+.lock-ico { display: grid; place-items: center; width: clamp(84px, 22vw, 108px); aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 50%; background: var(--orange); color: var(--ink); box-shadow: var(--shadow); }
+.lock-ico svg { width: 55%; height: 55%; }
+.lock-word { font-family: var(--serif); font-weight: 800; font-size: clamp(2.4rem, 11vw, 4rem); line-height: 1; letter-spacing: .08em; padding: .15em .45em .1em; border: 4px solid var(--orange); color: var(--orange); border-radius: var(--r); transform: rotate(-3deg); text-transform: uppercase; }
+.lock-user { margin: 0 0 .6rem; font-size: 1.05rem; font-weight: 700; word-break: break-all; }
+.lock-text { font-size: clamp(1.05rem, 3.2vw, 1.25rem); margin: 0 0 1.4rem; }
+.lock-pdf { width: 100%; max-width: 360px; }
+.lock-ref { margin: 1.2rem 0 0; font-size: .85rem; }
+body.admin.dark .lock-screen { background: var(--ink); color: var(--cream); }
+body.admin.dark .lock-card { background: color-mix(in srgb, var(--ink), var(--cream) 6%); border-color: var(--cream); box-shadow: 6px 6px 0 var(--cream); }
+body.admin.dark .lock-ico { border-color: var(--cream); box-shadow: 4px 4px 0 var(--cream); }
+
+/* Indicator de încărcare în panoul admin (conținutul nu mai rămâne gol cât răspunde serverul) */
+.admin-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; min-height: 40vh; text-align: center; font-weight: 700; color: var(--ink-soft); }
+body.admin.dark .admin-loading { color: color-mix(in srgb, var(--cream) 82%, var(--ink)); }

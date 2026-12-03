@@ -80,25 +80,58 @@ function captureShareLink() {
 }
 
 /* ---------- pornire ---------- */
+// Nicio așteptare de rețea nu mai poate lăsa pagina goală: interfața apare imediat, iar fiecare pas are limită de timp.
+const withTimeout = (p, ms) => Promise.race([Promise.resolve(p), new Promise((r) => setTimeout(() => r(undefined), ms))]);
+let booted = false;
+
+// Ecran de eroare vizibil (stiluri inline, merge chiar dacă CSS-ul nu s-a încărcat)
+function fatal(e) {
+  console.error(e);
+  const app = document.getElementById('app'); if (!app) return;
+  app.dataset.mode = 'fatal';
+  const dark = document.body.classList.contains('dark');
+  app.innerHTML = '';
+  const box = document.createElement('div');
+  box.style.cssText = 'min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:1.5rem;text-align:center;font-family:system-ui,sans-serif;background:' + (dark ? '#111' : '#F3EEE3') + ';color:' + (dark ? '#F3EEE3' : '#111');
+  box.innerHTML = '<div style="max-width:420px"><div style="font-size:1.6rem;font-weight:800;font-family:Georgia,serif;margin-bottom:.5rem">Ceva nu a mers</div><p style="opacity:.75;margin:0 0 1rem">Pagina nu s-a putut încărca (serverul poate fi în pornire). Încearcă din nou în câteva secunde.</p></div>';
+  const b = document.createElement('button');
+  b.textContent = 'Reîncarcă pagina';
+  b.style.cssText = 'font:inherit;font-weight:800;padding:.7rem 1.2rem;border:2px solid currentColor;border-radius:4px;background:#D9541E;color:#111;cursor:pointer;box-shadow:3px 3px 0 currentColor';
+  b.onclick = () => location.reload();
+  box.firstChild.appendChild(b);
+  app.appendChild(box);
+}
+window.addEventListener('error', (ev) => { if (!booted) fatal(ev.error || ev.message); });
+window.addEventListener('unhandledrejection', (ev) => { if (!booted) fatal(ev.reason); });
+
+function showBootLoading() {
+  const main = document.getElementById('view'); if (!main) return;
+  clear(main);
+  main.appendChild(el('div', { class: 'boot-loading' }, [ui.spinner(28), el('div', { text: 'Se încarcă…' }), el('small', { text: 'Dacă serverul tocmai se trezește, poate dura puțin.' })]));
+}
+
 async function boot() {
   api.setUnauthorizedHandler(onUnauthorized);
   api.setSuspendedHandler(onSuspended);
   captureShareLink();
+  buildShell();                                  // interfața se vede imediat, fără să aștepte rețeaua
+  showBootLoading();
   // Config Firebase (public) ținut în cache: pornim instant, iar serverul (care poate fi în hibernare) nu mai blochează pagina.
   let cfg = null;
   try { cfg = JSON.parse(localStorage.getItem('cfy-fbcfg') || 'null'); } catch { cfg = null; }
   const cfgReq = api.getConfig().then(c => { try { localStorage.setItem('cfy-fbcfg', JSON.stringify(c)); } catch {} return c; }).catch(() => null);
-  if (!cfg) cfg = await Promise.race([cfgReq, new Promise(r => setTimeout(() => r(null), 12000))]);
-  await auth.initApp(cfg);
-  await auth.whenReady();                       // așteptăm restaurarea sesiunii ÎNAINTE să cerem ceva de la server
+  if (!cfg) cfg = await withTimeout(cfgReq, 12000) || null;
+  try { await withTimeout(auth.initApp(cfg), 15000); } catch (e) { console.error(e); }
+  await auth.whenReady();                        // așteptăm restaurarea sesiunii ÎNAINTE să cerem ceva de la server
   const fbUser = auth.getCurrentUser();
-  if (fbUser) { state.uid = fbUser.uid; await loadUser(); }
-  buildShell();
+  if (fbUser) { state.uid = fbUser.uid; await withTimeout(loadUser(), 50000); }
+  rebuildNav();
   auth.onAuth(onAuthChange);
   window.addEventListener('hashchange', route);
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'cloudify-open' && e.data.link) openLink(e.data.link); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'cloudify-open' && e.data.link) openLink(e.data.link); });
   if (state.user) startHeartbeat();
-  route();
+  await route();
+  booted = true;
 }
 
 async function loadUser() {
@@ -115,7 +148,17 @@ async function loadUser() {
   }
 }
 
-// Cont blocat: nimic altceva nu mai funcționează, doar pagina de suspendare
+// Cont blocat: din platformă nu se mai vede nimic (nici meniu, nici subsol), doar ecranul BLOCAT + deconectare
+function enterLock() {
+  const app = document.getElementById('app'); if (!app || app.dataset.mode === 'lock') return;
+  closeUserMenu(); toggleMobileNav(false);
+  const mn = document.querySelector('.mobile-nav'); if (mn) mn.remove();
+  clear(app); app.dataset.mode = 'lock';
+}
+function leaveLock() {
+  const app = document.getElementById('app'); if (!app) return;
+  if (app.dataset.mode === 'lock' || app.dataset.mode === 'fatal') { delete app.dataset.mode; buildShell(); }
+}
 function onSuspended() {
   if (state.suspended) return;
   state.suspended = true; stopHeartbeat();
@@ -280,7 +323,7 @@ function rebuildNav() {
   // Câți sunt live acum
   actions.appendChild(ui.el('span', { class: 'live-pill', attrs: { id: 'live-pill', title: 'Utilizatori activi acum' } }, [ui.el('i'), document.createTextNode(state.online == null ? ' live' : ` ${state.online} live`)]));
   // Cod
-  actions.appendChild(ui.el('button', { class: 'icon-btn', attrs: { 'aria-label': 'Descarcă cu cod' }, title: 'Descarcă cu cod', onclick: () => openLink(H('#/code')) }, [ui.icon('hash')]));
+  actions.appendChild(ui.el('button', { class: 'icon-btn hide-sm', attrs: { 'aria-label': 'Descarcă cu cod' }, title: 'Descarcă cu cod', onclick: () => openLink(H('#/code')) }, [ui.icon('hash')]));
   // Mesaje
   actions.appendChild(ui.el('button', { class: 'icon-btn', attrs: { id: 'msg-btn', 'aria-label': 'Mesaje', 'data-testid': 'msg-btn' }, title: 'Mesaje', onclick: () => openLink(H('#/messages')) }, [ui.icon('chat')]));
   setMsgUnread(state.msgUnread);
@@ -291,11 +334,12 @@ function rebuildNav() {
   api.notifications().then(({ notifications: ns }) => setUnread(ns.filter(n => !n.read).length)).catch(() => {});
   // Admin: vizibil DOAR pentru cine are permisiunea (ceilalți nu văd niciun indiciu că există)
   if (ctx.can('view_all') && !isAdminPage) {
-    actions.appendChild(ui.el('a', { class: 'icon-btn', attrs: { href: ADMIN_URL, 'aria-label': 'Panou admin' }, title: 'Panou admin' }, [ui.icon('shield')]));
+    actions.appendChild(ui.el('a', { class: 'icon-btn hide-sm', attrs: { href: ADMIN_URL, 'aria-label': 'Panou admin' }, title: 'Panou admin' }, [ui.icon('shield')]));
   }
   // User menu
   const userBtn = ui.el('button', { class: 'nav-user', attrs: { 'aria-haspopup': 'true', 'aria-expanded': 'false' } }, [
-    ui.el('span', { text: '@' + u.username }),
+    ui.icon('user', { class: 'nav-user-ico' }),
+    ui.el('span', { class: 'uname', text: '@' + u.username }),
     ui.badgesFor(u.badges || []),
     ui.icon('chevron', { class: 'chev' }),
   ]);
@@ -402,11 +446,18 @@ const GATED = ['home', 'explore', 'code', 'share', 'published', 'messages', 'upl
 
 async function route() {
   closeUserMenu();
+  if (state.suspended) {                         // ecran complet, fără shell
+    enterLock();
+    const app = document.getElementById('app'); if (!app) return;
+    clear(app);
+    try { app.appendChild(await vSuspended(ctx)); } catch (e) { fatal(e); }
+    return;
+  }
+  leaveLock();
   const main = document.getElementById('view');
   if (!main) return;
   const { name, param, query } = parseHash();
   state.searchQ = query.q || state.searchQ;
-  if (state.suspended) { await renderView(main, () => vSuspended(ctx)); return; }
 
   // pagină admin separată, cu poartă: nelogat -> conectare; logat fără drept -> pagină „inexistentă”
   if (isAdminPage) {
@@ -460,4 +511,4 @@ async function renderView(main, viewFn) {
 /* mici aliasuri locale */
 const { el, clear } = ui;
 
-boot();
+boot().catch(fatal);

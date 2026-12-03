@@ -74,11 +74,18 @@ export async function render(ctx) {
     if (tab) tab.appendChild(ui.el('span', { class: 'dot-count', text: String(requests.length) }));
   }).catch(() => {});
 
+  let loadSeq = 0;                                  // ignoră răspunsurile întârziate când schimbi tab-ul repede
   async function load() {
+    const my = ++loadSeq;
     stopTimers();
     clear(content);
     const wrap = ui.el('div', { class: 'view' });
     content.appendChild(wrap);
+    // Indicator imediat: cât timp serverul răspunde (poate fi în hibernare), pagina nu mai rămâne goală
+    const hint = ui.el('small', { class: 'muted', text: '' });
+    const loader = ui.el('div', { class: 'admin-loading', attrs: { role: 'status' } }, [ui.spinner(24), ui.el('span', { text: 'Se încarcă datele…' }), hint]);
+    wrap.appendChild(loader);
+    const slow = setTimeout(() => { hint.textContent = 'Serverul se trezește, mai durează puțin…'; }, 6000);
     try {
       let node;
       if (current === 'overview') node = await overview(ctx);
@@ -90,10 +97,15 @@ export async function render(ctx) {
       else if (current === 'blocks') node = await blocks(ctx);
       else if (current === 'appeals') node = await appealsTab(ctx);
       else if (current === 'admins') node = await admins(ctx);
+      if (my !== loadSeq) return;
+      clearTimeout(slow); loader.remove();
       if (node) { wrap.appendChild(node); ui.cascadeIn(wrap); ui.attachTips(wrap); }
     } catch (e) {
-      wrap.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Ceva nu a mers.' }), ui.el('p', { text: (e && e.message) || '' })]));
-    }
+      if (my !== loadSeq) return;
+      clearTimeout(slow); loader.remove();
+      wrap.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Ceva nu a mers.' }), ui.el('p', { text: (e && e.message) || 'Încearcă din nou.' }),
+        ui.el('button', { class: 'btn btn-sm', type: 'button', onclick: () => load() }, [ui.icon('refresh', { size: 16 }), document.createTextNode('Reîncearcă')])]));
+    } finally { clearTimeout(slow); }
   }
   load();
   return root;
