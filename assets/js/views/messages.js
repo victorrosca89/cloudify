@@ -100,7 +100,7 @@ export async function render(ctx) {
     threadPane.append(hdr, scroll, banner, chosen, compose);
 
     let file = null, canSend = true, blocked = false;
-    const autosize = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; };
+    const autosize = () => { ta.style.height = '48px'; ta.style.height = Math.max(48, Math.min(ta.scrollHeight, 144)) + 'px'; };
     ta.addEventListener('input', autosize);
     const showChosen = () => {
       ui.clear(chosen);

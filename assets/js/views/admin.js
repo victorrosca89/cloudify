@@ -17,7 +17,7 @@ const EVENT_TITLES = {
   admin_granted: 'admin adăugat', admin_revoked: 'admin scos',
   verification_request: 'cerere de verificare', verification_approved: 'verificare aprobată',
   verification_ignored: 'verificare ignorată', verification_rejected: 'verificare refuzată',
-  integrity_error: 'eroare de integritate',
+  integrity_error: 'eroare de integritate', page_edit: 'a modificat pagina de Descărcări',
 };
 const EVENT_TYPES = Object.keys(EVENT_TITLES);
 
@@ -50,6 +50,7 @@ export async function render(ctx) {
     ['blocks', 'Blocări'],
     ['appeals', 'Cereri'],
   ];
+  if (ctx.can('manage_pages')) sections.push(['downloads-page', 'Pagină de Descărcări']);
   if (ctx.can('*')) sections.push(['admins', 'Admini']);
   const content = ui.el('div', { id: 'admin-content' });
   const fromHash = location.hash.replace(/^#\/?/, '');
@@ -96,6 +97,7 @@ export async function render(ctx) {
       else if (current === 'history') node = await historyTab(ctx);
       else if (current === 'blocks') node = await blocks(ctx);
       else if (current === 'appeals') node = await appealsTab(ctx);
+      else if (current === 'downloads-page') node = await downloadsPage(ctx);
       else if (current === 'admins') node = await admins(ctx);
       if (my !== loadSeq) return;
       clearTimeout(slow); loader.remove();
@@ -646,6 +648,110 @@ async function blocks(ctx) {
     catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
   }
   load();
+  return wrap;
+}
+
+/* ---------- Pagină de Descărcări: editor de cod HTML (se salvează în Firebase și apare exact așa pe pagina publică) ---------- */
+async function downloadsPage(ctx) {
+  const data = await api.adminPageGet();
+  const MAX = data.max_bytes || 900000;
+  const wrap = ui.el('div', { class: 'dlp' });
+  let saved = data.html || '', dirty = false;
+
+  const head = ui.el('div', { class: 'card dlp-head' });
+  const info = ui.el('div', { class: 'dlp-info' });
+  const title = ui.el('h3', { text: 'Pagina de Descărcări' });
+  const stat = ui.el('p', { class: 'muted dlp-stat' });
+  info.append(title, ui.el('p', { class: 'muted', text: 'Scrie aici o pagină HTML completă (cu CSS și JavaScript). Se salvează în Firebase și se deschide exact așa, cu tot designul și toate funcțiile, pe pagina publică de Descărcări. Dacă e goală, pagina rămâne albă.' }), stat);
+  const actions = ui.el('div', { class: 'dlp-actions' });
+  const saveBtn = ui.el('button', { class: 'btn btn-primary', type: 'button', attrs: { 'data-testid': 'dlp-save' } }, [ui.icon('check', { size: 16 }), document.createTextNode('Salvează')]);
+  const openA = ui.el('a', { class: 'btn', attrs: { href: '../download.html', target: '_blank', rel: 'noopener' } }, [ui.icon('eye', { size: 16 }), document.createTextNode('Deschide pagina')]);
+  const fileIn = ui.el('input', { attrs: { type: 'file', accept: '.html,.htm,text/html', hidden: 'true' } });
+  const loadBtn = ui.el('button', { class: 'btn', type: 'button', onclick: () => fileIn.click() }, [ui.icon('upload', { size: 16 }), document.createTextNode('Încarcă .html')]);
+  const verBtn = ui.el('button', { class: 'btn', type: 'button' }, [ui.icon('clock', { size: 16 }), document.createTextNode('Versiuni')]);
+  const clearBtn = ui.el('button', { class: 'btn', type: 'button' }, [ui.icon('trash', { size: 16 }), document.createTextNode('Golește')]);
+  actions.append(saveBtn, openA, loadBtn, verBtn, clearBtn, fileIn);
+  head.append(info, actions);
+  wrap.appendChild(head);
+
+  // comutator Cod / Previzualizare (pe ecrane mici)
+  const seg = ui.el('div', { class: 'dlp-seg', attrs: { role: 'tablist' } });
+  const segCode = ui.el('button', { class: 'tab active', type: 'button', text: 'Cod', attrs: { role: 'tab' } });
+  const segPrev = ui.el('button', { class: 'tab', type: 'button', text: 'Previzualizare', attrs: { role: 'tab' } });
+  seg.append(segCode, segPrev);
+  wrap.appendChild(seg);
+
+  const split = ui.el('div', { class: 'dlp-split show-code' });
+  const codePane = ui.el('div', { class: 'dlp-pane dlp-code' });
+  const gutter = ui.el('pre', { class: 'dlp-gutter', attrs: { 'aria-hidden': 'true' } });
+  const ta = ui.el('textarea', { class: 'dlp-editor', attrs: { spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', wrap: 'off', 'aria-label': 'Cod HTML', placeholder: '<!doctype html>\n<html>\n  <head><title>Descărcări</title></head>\n  <body>\n    <h1>Descarcă aplicația</h1>\n  </body>\n</html>', 'data-testid': 'dlp-editor' } });
+  ta.value = saved;
+  codePane.append(gutter, ta);
+  const prevPane = ui.el('div', { class: 'dlp-pane dlp-prev' });
+  const prevBar = ui.el('div', { class: 'dlp-prevbar' }, [ui.el('strong', { text: 'Previzualizare' }), ui.el('small', { class: 'muted', text: 'rulează izolat, ca pe pagina publică' })]);
+  const reload = ui.el('button', { class: 'btn btn-sm', type: 'button' }, [ui.icon('refresh', { size: 14 }), document.createTextNode('Reîncarcă')]);
+  prevBar.appendChild(reload);
+  const frame = ui.el('iframe', { class: 'dlp-frame', attrs: { title: 'Previzualizare pagină de Descărcări', sandbox: 'allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-presentation' } });
+  prevPane.append(prevBar, frame);
+  split.append(codePane, prevPane);
+  wrap.appendChild(split);
+
+  const bytes = (t) => new TextEncoder().encode(t).length;
+  const paintGutter = () => { const n = ta.value.split('\n').length; let g = ''; for (let i = 1; i <= n; i++) g += i + '\n'; gutter.textContent = g; gutter.scrollTop = ta.scrollTop; };
+  const paintStat = () => {
+    const b = bytes(ta.value); dirty = ta.value !== saved;
+    const when = data.updated_at ? 'Salvat ' + ui.formatDate(data.updated_at) + (data.updated_by ? ' de @' + data.updated_by : '') : 'Nesalvat încă';
+    stat.textContent = (dirty ? '● Modificări nesalvate · ' : '') + when + ' · ' + Math.round(b / 1024) + ' KB din ' + Math.round(MAX / 1024) + ' KB';
+    stat.classList.toggle('dlp-dirty', dirty); stat.classList.toggle('dlp-over', b > MAX);
+  };
+  const paintPrev = () => { frame.srcdoc = ta.value.trim() ? ta.value : '<!doctype html><body style="margin:0;background:#fff"></body>'; };
+  let t = null;
+  ta.addEventListener('input', () => { paintGutter(); paintStat(); clearTimeout(t); t = setTimeout(paintPrev, 700); });
+  ta.addEventListener('scroll', () => { gutter.scrollTop = ta.scrollTop; });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {                          // Tab = indentare, nu mută focusul
+      e.preventDefault(); const s0 = ta.selectionStart, e0 = ta.selectionEnd;
+      ta.setRangeText('  ', s0, e0, 'end'); ta.dispatchEvent(new Event('input'));
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  });
+  reload.addEventListener('click', paintPrev);
+  const setView = (v) => { split.classList.toggle('show-code', v === 'code'); split.classList.toggle('show-prev', v === 'prev'); segCode.classList.toggle('active', v === 'code'); segPrev.classList.toggle('active', v === 'prev'); if (v === 'prev') paintPrev(); };
+  segCode.onclick = () => setView('code'); segPrev.onclick = () => setView('prev');
+
+  async function save() {
+    if (bytes(ta.value) > MAX) { ui.toast('Codul depășește limita de ' + Math.round(MAX / 1024) + ' KB.', 'err'); return; }
+    saveBtn.disabled = true;
+    try {
+      const r = await api.adminPageSave(ta.value);
+      saved = ta.value; data.updated_at = r.updated_at; data.updated_by = r.updated_by; paintStat();
+      ui.toast('Salvat în Firebase. Pagina publică e actualizată.', 'ok');
+    } catch (e) { ui.toast((e && e.message) || 'Nu am putut salva.', 'err'); }
+    finally { saveBtn.disabled = false; }
+  }
+  saveBtn.addEventListener('click', save);
+  fileIn.addEventListener('change', async () => {
+    const f = fileIn.files[0]; fileIn.value = ''; if (!f) return;
+    if (f.size > MAX) { ui.toast('Fișierul e prea mare.', 'err'); return; }
+    ta.value = await f.text(); ta.dispatchEvent(new Event('input')); paintPrev(); ui.toast('Cod încărcat în editor. Apasă „Salvează” ca să îl publici.', 'info');
+  });
+  clearBtn.addEventListener('click', async () => {
+    if (!await ui.confirmDialog({ title: 'Golești pagina?', message: 'Editorul se golește; pagina publică devine albă după ce salvezi. Versiunea curentă rămâne în „Versiuni”.', confirmLabel: 'Golește', danger: true })) return;
+    ta.value = ''; ta.dispatchEvent(new Event('input')); paintPrev();
+  });
+  verBtn.addEventListener('click', async () => {
+    const body = ui.el('div', { class: 'dlp-vers' }, [ui.spinner(22)]);
+    const m = ui.openModal({ title: 'Versiuni anterioare', body });
+    try {
+      const { versions } = await api.adminPageVersions(); clear(body);
+      if (!versions.length) { body.appendChild(ui.el('p', { class: 'muted', text: 'Nicio versiune anterioară încă. Se păstrează ultimele 10 la fiecare salvare.' })); return; }
+      versions.forEach(v => body.appendChild(ui.el('div', { class: 'dlp-ver' }, [
+        ui.el('div', {}, [ui.el('strong', { text: v.ts ? ui.formatDate(v.ts) : 'Versiune' }), ui.el('small', { class: 'muted', text: (v.by ? ' · @' + v.by : '') + ' · ' + Math.round((v.size || 0) / 1024) + ' KB' })]),
+        ui.el('button', { class: 'btn btn-sm', type: 'button', onclick: async () => { try { const r = await api.adminPageVersion(v.id); ta.value = r.html; ta.dispatchEvent(new Event('input')); paintPrev(); m.close(); ui.toast('Versiune încărcată în editor. Apasă „Salvează” ca s-o publici.', 'info'); } catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); } } }, [ui.icon('refresh', { size: 14 }), document.createTextNode('Restaurează')]),
+      ])));
+    } catch (e) { clear(body); body.appendChild(ui.el('p', { class: 'muted', text: (e && e.message) || 'Eroare.' })); }
+  });
+
+  paintGutter(); paintStat(); paintPrev();
   return wrap;
 }
 

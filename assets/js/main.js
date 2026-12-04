@@ -3,6 +3,7 @@ import * as ui from './ui.js';
 import * as notify from './notify.js';
 import * as api from './api.js';
 import * as auth from './auth.js';
+import { forget, put } from './live.js';
 
 
 // View-urile se încarcă doar când e nevoie (pornire mai rapidă)
@@ -42,6 +43,7 @@ const isAdminPage = document.documentElement.dataset.page === 'admin';
 // Pe pagina de admin, linkurile către restul aplicației trebuie să ducă la index.html
 const ROOT = isAdminPage ? '../' : './';          // pagina de admin e în /admin/ (fără .html în adresă)
 const ADMIN_URL = isAdminPage ? './' : 'admin/';
+const DOWNLOAD_URL = isAdminPage ? '../download.html' : 'download.html';
 const H = (h) => (isAdminPage ? '../' + h : h);
 
 /* ---------- context pentru views ---------- */
@@ -66,7 +68,7 @@ const ctx = {
   getSearchQ() { return state.searchQ; },
   getOnline() { return state.online; },
   reloadUser() { return api.me().then(u => { state.user = u; rebuildNav(); return u; }); },
-  signOut() { return auth.signOutUser().then(() => { stopHeartbeat(); state.suspended = false; state.user = null; state.uid = null; state.intended = null; state.share = null; state.pendingCode = null; rebuildNav(); if (isAdminPage) route(); else go('#/'); }); },
+  signOut() { return auth.signOutUser().then(() => { forget(''); stopHeartbeat(); state.suspended = false; state.user = null; state.uid = null; state.intended = null; state.share = null; state.pendingCode = null; rebuildNav(); if (isAdminPage) route(); else go('#/'); }); },
 };
 
 /* ---------- link de partajare: .../shrid=123456789 ---------- */
@@ -132,13 +134,19 @@ async function boot() {
   if (state.user) startHeartbeat();
   await route();
   booted = true;
+  // în pauză, descărcăm din timp ecranele folosite des: navigarea devine instantanee
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1200));
+  idle(() => ['home', 'explore', 'myfiles', 'upload', 'messages', 'notifications', 'code'].forEach(v => import('./views/' + v + '.js').catch(() => {})));
 }
 
 async function loadUser() {
   state.suspended = false;
   try {
     await api.session();
+    // profilul și lista de fișiere pentru Acasă se cer în paralel (nu una după alta)
+    const warm = api.listFiles(20).then(d => { put('files:20', d); api.warmCovers(d.files); }).catch(() => {});
     state.user = await api.me();
+    warm.catch(() => {});
     return true;
   } catch (e) {
     state.user = null;
@@ -180,7 +188,7 @@ async function onAuthChange(fbUser) {
   const uid = fbUser ? fbUser.uid : null;
   if (uid === state.uid && (uid === null || state.user)) return;     // nimic nou
   state.uid = uid;
-  if (!fbUser) { stopHeartbeat(); state.user = null; state.suspended = false; rebuildNav(); route(); return; }
+  if (!fbUser) { forget(''); stopHeartbeat(); state.user = null; state.suspended = false; rebuildNav(); route(); return; }
   if (!(await loadUser())) return;
   rebuildNav();
   startHeartbeat();
@@ -302,6 +310,7 @@ function buildShell() {
       el('div', { class: 'foot-links' }, [
         ui.el('a', { href: isAdminPage ? '../#/despre' : '#/despre', text: 'Despre', attrs: { 'data-testid': 'footer-about-link' } }),
         ui.el('a', { href: isAdminPage ? '../#/code' : '#/code', text: 'Descarcă cu cod', attrs: { 'data-testid': 'footer-code-link' } }),
+        ui.el('a', { href: DOWNLOAD_URL, text: 'Descărcări', attrs: { 'data-testid': 'footer-downloads-link' } }),
         el('span', { class: 'muted', text: '© ' + new Date().getFullYear() + ' Cloudify · creat de Roșca Victor' }),
       ]),
     ]),
@@ -372,11 +381,13 @@ function rebuildMobileNav() {
     links.push(['Mesaje', H('#/messages')]);
     links.push(['Notificări', H('#/notifications')]);
     if (ctx.can('view_all')) links.push(['Admin', ADMIN_URL]);
+    links.push(['Descărcări', DOWNLOAD_URL]);
     links.push(['Despre', H('#/despre')]);
     links.push(['Deconectează-te', null]);
   } else {
     links.push(['Conectează-te', H('#/connect')]);
     links.push(['Descarcă cu cod', H('#/code')]);
+    links.push(['Descărcări', DOWNLOAD_URL]);
     links.push(['Despre', H('#/despre')]);
   }
   m = ui.el('nav', { class: 'mobile-nav', attrs: { 'aria-label': 'Meniu principal' } });
@@ -466,6 +477,7 @@ async function route() {
   const main = document.getElementById('view');
   if (!main) return;
   const { name, param, query } = parseHash();
+  if (name === 'download' || name === 'downloads' || name === 'descarcari') { location.replace(DOWNLOAD_URL); return; }
   state.searchQ = query.q || state.searchQ;
 
   // pagină admin separată, cu poartă: nelogat -> conectare; logat fără drept -> pagină „inexistentă”

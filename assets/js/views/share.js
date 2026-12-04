@@ -35,7 +35,7 @@ export async function render(ctx) {
     /* --- copertă (dacă are) --- */
     if (f.has_cover) {
       const cov = ui.el('img', { class: 'cover-img', attrs: { alt: 'Copertă', 'data-testid': 'share-cover' } });
-      api.coverByCode(s.share_id, s.pin || '').then(b => { cov.src = URL.createObjectURL(b); }).catch(() => cov.remove());
+      api.coverCodeUrl(s.share_id, s.pin || '').then(u => { cov.src = u; }).catch(() => cov.remove());
       body.appendChild(cov);
     }
     /* --- antet: nume + stare --- */

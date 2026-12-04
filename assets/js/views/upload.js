@@ -1,6 +1,7 @@
 // upload.js — încarcă fișier (drag&drop, coadă, progres, bilet la final).
 import * as ui from '../ui.js';
 import * as api from '../api.js';
+import { forget } from '../live.js';
 import { attachMentions } from '../mentions.js';
 import { sendLinkButton, openShareModal, formatSid } from './shared.js';
 
@@ -153,7 +154,7 @@ export async function render(ctx) {
         const res = await api.uploadFile({
           file: rec.file, fields, onProgress: (p) => { rec.bar.querySelector('i').style.width = p + '%'; },
         });
-        rec.done = true;
+        rec.done = true; forget('myfiles'); forget('files:'); forget('search:');
         rec.item.style.opacity = '.6';
         rec.bar.querySelector('i').style.width = '100%';
         tickets.appendChild(ticket(res));

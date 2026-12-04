@@ -171,18 +171,12 @@ export function uploaderLine(uploader, ctx) {
 }
 
 // Card de fișier (vederea publică: fără ShareID, fără PIN, fără extensie)
-const coverCache = new Map();
-// Coperta se aduce autentificat (blob) și doar când cardul ajunge pe ecran.
+// Coperta se aduce autentificat (blob), o singură dată pe sesiune (cache în api.js), cu puțin înainte să ajungă pe ecran.
 export function coverImage(ref) {
-  const img = ui.el('img', { class: 'cover-img', attrs: { alt: 'Copertă', loading: 'lazy', 'data-testid': 'cover-img' } });
-  const load = async () => {
-    try {
-      if (!coverCache.has(ref)) coverCache.set(ref, api.coverByRef(ref).then(b => URL.createObjectURL(b)));
-      img.src = await coverCache.get(ref);
-    } catch { img.remove(); }
-  };
+  const img = ui.el('img', { class: 'cover-img', attrs: { alt: 'Copertă', loading: 'lazy', decoding: 'async', 'data-testid': 'cover-img' } });
+  const load = async () => { try { img.src = await api.coverUrl(ref); } catch { img.remove(); } };
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((en) => { if (en.some(e => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '200px' });
+    const io = new IntersectionObserver((en) => { if (en.some(e => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '600px' });
     setTimeout(() => io.observe(img), 0);
   } else load();
   return img;
@@ -301,3 +295,14 @@ export async function fileGrid(loadPromise, ctx, opts = {}) {
   return wrap;
 }
 function clearWrap(w) { while (w.firstChild) w.removeChild(w.firstChild); }
+
+// Variantă sincronă: grila se construiește din date deja aduse (folosită cu live.js)
+export function fileGridFrom(files, ctx, opts = {}) {
+  const wrap = ui.el('div');
+  if (!files || !files.length) { wrap.appendChild(emptyState('Nimic aici încă', 'Nu am găsit fișiere.', 'inbox')); return wrap; }
+  api.warmCovers(files);
+  const g = ui.el('div', { class: 'file-grid' });
+  files.forEach(f => g.appendChild(fileCard(f, ctx, opts)));
+  wrap.appendChild(g);
+  return wrap;
+}

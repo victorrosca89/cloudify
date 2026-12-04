@@ -1,6 +1,7 @@
 // explore.js — explorează: căutare + filtre + rezultate (utilizatori, apoi fișiere).
 import * as ui from '../ui.js';
 import * as api from '../api.js';
+import { live, peek } from '../live.js';
 import { fileCard, emptyState } from './shared.js';
 
 export async function render(ctx) {
@@ -53,47 +54,54 @@ export async function render(ctx) {
 
   // stare curentă
   const state = { q: qInput.value, by: 'all', date_from: '', date_to: '' };
-  const run = async () => {
+  let handle = null;
+  const load = async (st) => {
+    const wantDir = (st.by === 'all' || st.by === 'username') && !st.q.startsWith('#');
+    const [data, dir] = await Promise.all([
+      api.searchFiles(st),
+      wantDir ? api.directory(st.q, 24).catch(() => ({ users: [] })) : Promise.resolve({ users: [] }),
+    ]);
+    // lista de utilizatori e vizibilă tuturor (admin sau nu); fără dubluri
+    const seen = new Set(); const allUsers = [];
+    [...(dir.users || []), ...(data.users || [])].forEach(u => { if (!seen.has(u.username)) { seen.add(u.username); allUsers.push(u); } });
+    return { files: data.files || [], users: allUsers };
+  };
+  const paint = (data) => {
     clear(results);
-    results.appendChild(ui.skeletonsGrid(4));
-    try {
-      const wantDir = (state.by === 'all' || state.by === 'username') && !state.q.startsWith('#');
-      const [data, dir] = await Promise.all([
-        api.searchFiles(state),
-        wantDir ? api.directory(state.q, 24).catch(() => ({ users: [] })) : Promise.resolve({ users: [] }),
-      ]);
-      clear(results);
-      // lista de utilizatori e vizibilă tuturor (admin sau nu); fără dubluri
-      const seen = new Set(); const allUsers = [];
-      [...(dir.users || []), ...(data.users || [])].forEach(u => { if (!seen.has(u.username)) { seen.add(u.username); allUsers.push(u); } });
-      data.users = allUsers;
-      if (data.users && data.users.length) {
-        results.appendChild(ui.el('h3', { class: 'sec-h', text: 'Utilizatori' }));
-        const ug = ui.el('div', { class: 'grid cols-3', style: 'margin-bottom:1.25rem' });
-        data.users.forEach(usr => {
-          const card = ui.el('a', { class: 'card hover', attrs: { href: '#/u/' + usr.username } });
-          const line = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center' });
-          if (usr.online != null) line.appendChild(ui.onlineDot(usr.online));
-          line.appendChild(ui.el('span', { text: '@' + usr.username, style: 'font-weight:700' }));
-          line.appendChild(ui.badgesFor(usr.badges || []));
-          card.appendChild(line);
-          card.appendChild(ui.el('div', { class: 'mono muted', text: usr.public_id, style: 'margin-top:.4rem' }));
-          ug.appendChild(card);
-        });
-        results.appendChild(ug);
-      }
-      if (data.files && data.files.length) {
-        results.appendChild(ui.el('h3', { class: 'sec-h', text: 'Fișiere' }));
-        const fg = ui.el('div', { class: 'file-grid' });
-        data.files.forEach(f => fg.appendChild(fileCard(f, ctx)));
-        results.appendChild(fg);
-      } else if (!data.users || !data.users.length) {
-        results.appendChild(emptyState('Nimic găsit', 'Schimbă cuvintele sau filtrele.', 'search'));
-      }
-    } catch (e) {
-      clear(results);
-      results.appendChild(emptyState('Căutarea a eșuat', (e && e.message) || 'Încearcă din nou.', 'alert'));
+    if (data.users && data.users.length) {
+      results.appendChild(ui.el('h3', { class: 'sec-h', text: 'Utilizatori' }));
+      const ug = ui.el('div', { class: 'grid cols-3', style: 'margin-bottom:1.25rem' });
+      data.users.forEach(usr => {
+        const card = ui.el('a', { class: 'card hover', attrs: { href: '#/u/' + usr.username } });
+        const line = ui.el('div', { class: 'by', style: 'display:flex;gap:.4rem;align-items:center' });
+        if (usr.online != null) line.appendChild(ui.onlineDot(usr.online));
+        line.appendChild(ui.el('span', { text: '@' + usr.username, style: 'font-weight:700' }));
+        line.appendChild(ui.badgesFor(usr.badges || []));
+        card.appendChild(line);
+        card.appendChild(ui.el('div', { class: 'mono muted', text: usr.public_id, style: 'margin-top:.4rem' }));
+        ug.appendChild(card);
+      });
+      results.appendChild(ug);
     }
+    if (data.files && data.files.length) {
+      api.warmCovers(data.files);
+      results.appendChild(ui.el('h3', { class: 'sec-h', text: 'Fișiere' }));
+      const fg = ui.el('div', { class: 'file-grid' });
+      data.files.forEach(f => fg.appendChild(fileCard(f, ctx)));
+      results.appendChild(fg);
+    } else if (!data.users || !data.users.length) {
+      results.appendChild(emptyState('Nimic găsit', 'Schimbă cuvintele sau filtrele.', 'search'));
+    }
+  };
+  // Rezultatele apar pe loc din cache, apoi se reîmprospătează singure la 10 secunde (fișiere noi apar fără să cauți din nou)
+  const run = () => {
+    if (handle) handle.stop();
+    if (peek('search:' + JSON.stringify(state)) === undefined) { clear(results); results.appendChild(ui.skeletonsGrid(4)); }
+    const st = { ...state };
+    handle = live({
+      key: 'search:' + JSON.stringify(st), host: results, every: 10000, load: () => load(st), render: paint,
+      onError: (e) => { clear(results); results.appendChild(emptyState('Căutarea a eșuat', (e && e.message) || 'Încearcă din nou.', 'alert')); },
+    });
   };
 
   const debounced = ui.debounce(run, 350);

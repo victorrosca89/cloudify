@@ -1,6 +1,7 @@
 // myfiles.js — fișierele mele (vederea proprietarului: ShareID + PIN vizibile aici).
 import * as ui from '../ui.js';
 import * as api from '../api.js';
+import { live, peek } from '../live.js';
 import { attachMentions, mentionText } from '../mentions.js';
 import { sendLinkButton, openShareModal } from './shared.js';
 
@@ -13,25 +14,18 @@ export async function render(ctx) {
   c.appendChild(list);
   root.appendChild(c);
 
-  list.appendChild(ui.skeletonsGrid(3));
-  try {
-    const { files } = await api.myFiles();
-    clear(list);
-    if (!files.length) { list.appendChild(emptyMy()); return root; }
-    files.forEach(f => list.appendChild(myCard(f, ctx, () => refresh(ctx, list))));
-  } catch (e) {
-    clear(list);
-    list.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Nu am putut încărca' }), ui.el('p', { text: (e && e.message) || 'Încearcă din nou.' })]));
-  }
+  if (peek('myfiles') === undefined) list.appendChild(ui.skeletonsGrid(3));
+  // Lista apare pe loc din cache și se reîmprospătează singură (ex.: un fișier expirat devine „Inexistent” fără reîncărcare)
+  const h = live({
+    key: 'myfiles', host: root, every: 10000, load: () => api.myFiles(),
+    render: ({ files }) => {
+      clear(list);
+      if (!files.length) { list.appendChild(emptyMy()); return; }
+      files.forEach(f => list.appendChild(myCard(f, ctx, () => h.refresh())));
+    },
+    onError: (e) => { clear(list); list.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Nu am putut încărca' }), ui.el('p', { text: (e && e.message) || 'Încearcă din nou.' })])); },
+  });
   return root;
-}
-async function refresh(ctx, list) {
-  clear(list); list.appendChild(ui.skeletonsGrid(3));
-  try {
-    const { files } = await api.myFiles();
-    clear(list);
-    files.forEach(f => list.appendChild(myCard(f, ctx, () => refresh(ctx, list))));
-  } catch (e) { clear(list); list.appendChild(ui.el('div', { class: 'empty', text: 'Reîncărcare eșuată.' })); }
 }
 function clear(n) { while (n && n.firstChild) n.removeChild(n.firstChild); }
 

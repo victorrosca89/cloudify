@@ -1,7 +1,8 @@
 // home.js — ecran de acasă (logat).
 import * as ui from '../ui.js';
 import * as api from '../api.js';
-import { fileGrid, liveStats } from './shared.js';
+import { fileGridFrom, liveStats } from './shared.js';
+import { live, peek } from '../live.js';
 
 export async function render(ctx) {
   const u = ctx.user;
@@ -42,8 +43,12 @@ export async function render(ctx) {
   c.appendChild(recentWrap);
   root.appendChild(c);
 
-  // încărcare asincronă
-  recentWrap.appendChild(await fileGrid(api.listFiles(20), ctx));
-
+  // Pagina apare IMEDIAT; lista vine din cache (dacă o avem), apoi se reîmprospătează singură la 8 secunde
+  if (peek('files:20') === undefined) recentWrap.appendChild(ui.skeletonsGrid(6));
+  live({
+    key: 'files:20', host: root, every: 8000, load: () => api.listFiles(20),
+    render: (d) => { while (recentWrap.firstChild) recentWrap.removeChild(recentWrap.firstChild); recentWrap.appendChild(fileGridFrom(d.files, ctx)); },
+    onError: (e) => { while (recentWrap.firstChild) recentWrap.removeChild(recentWrap.firstChild); recentWrap.appendChild(ui.el('div', { class: 'empty' }, [ui.el('div', { class: 'big', text: 'Nu am putut încărca' }), ui.el('p', { text: (e && e.message) || 'Încearcă din nou.' })])); },
+  });
   return root;
 }

@@ -139,6 +139,12 @@ export const adminBlockPdf = (bid) => fetchBlob(`/api/admin/blocks/${bid}/pdf`);
 export const adminAppeals = () => req('/api/admin/appeals');
 export const adminResolveAppeal = (id, note = '') => req(`/api/admin/appeals/${id}/resolve`, { method: 'POST', body: { note } });
 export const coverByRef = (ref) => fetchBlob(`/api/cover/${encodeURIComponent(ref)}`);
+// Coperțile se descarcă o singură dată pe sesiune și se refolosesc pe toate ecranele (carduri, pagina fișierului).
+const coverMemo = new Map();
+const memo = (k, make) => { if (!coverMemo.has(k)) coverMemo.set(k, make().then(b => URL.createObjectURL(b)).catch(e => { coverMemo.delete(k); throw e; })); return coverMemo.get(k); };
+export const coverUrl = (ref) => memo('r:' + ref, () => coverByRef(ref));
+export const coverCodeUrl = (share_id, pin) => memo('c:' + share_id + ':' + (pin || ''), () => coverByCode(share_id, pin));
+export const warmCovers = (files, n = 8) => (files || []).slice(0, n).forEach(f => { if (f && f.has_cover && f.ref) coverUrl(f.ref).catch(() => {}); });
 export const coverByCode = (share_id, pin) => fetchBlob('/api/share/cover', { method: 'POST', body: { share_id, pin } });
 export const previewTicket = (share_id, pin) => req('/api/download/code', { method: 'POST', body: { share_id, pin, preview: true }, skipToast: true });
 export const fetchTicket = async (url) => { const r = await fetch(API_BASE + url); if (!r.ok) throw new ApiError('Nu am putut încărca fișierul.', r.status); return r.blob(); };
@@ -166,6 +172,11 @@ export const adminHistory = (type = '', limit = 100) => req(`/api/admin/history?
 export const adminHistoryDetail = (id) => req(`/api/admin/history/${id}`);
 export const adminVerifications = (status = 'pending') => req(`/api/admin/verifications?status=${status}`);
 export const decideVerification = (id, action, message = '') => req(`/api/admin/verifications/${id}`, { method: 'POST', body: { action, message } });
+export const adminPageGet = () => req('/api/admin/pages/downloads');
+export const adminPageSave = (html) => req('/api/admin/pages/downloads', { method: 'PUT', body: { html } });
+export const adminPageVersions = () => req('/api/admin/pages/downloads/versions');
+export const adminPageVersion = (id) => req(`/api/admin/pages/downloads/versions/${encodeURIComponent(id)}`);
+export const downloadsPageUrl = () => API_BASE + '/page/downloads';
 export const addAdmin = (email) => req('/api/admin/admins', { method: 'POST', body: { email } });
 export const removeAdmin = (email) => req('/api/admin/admins', { method: 'DELETE', body: { email } });
 
@@ -262,7 +273,14 @@ const MOCK_HISTORY = [
 function mock(path, method, body) {
   return new Promise((resolve, reject) => setTimeout(() => { try { resolve(mockData(path, method, body)); } catch (e) { reject(e); } }, 250 + Math.random() * 250));
 }
+const mockPage = { html: '', updated_at: null, updated_by: null, versions: [] };
 function mockData(path, method, body) {
+  if (path === '/api/admin/pages/downloads') {
+    if (method === 'PUT') { if (mockPage.html) mockPage.versions.unshift({ id: String(Date.now()), ts: mockPage.updated_at, by: mockPage.updated_by, size: mockPage.html.length, html: mockPage.html }); mockPage.html = body.html; mockPage.updated_at = new Date().toISOString(); mockPage.updated_by = 'victor'; return { ok: true, updated_at: mockPage.updated_at, updated_by: 'victor', size: body.html.length }; }
+    return { html: mockPage.html, updated_at: mockPage.updated_at, updated_by: mockPage.updated_by, max_bytes: 900000 };
+  }
+  if (path === '/api/admin/pages/downloads/versions') return { versions: mockPage.versions.map(v => ({ id: v.id, ts: v.ts, by: v.by, size: v.size })) };
+  if (path.startsWith('/api/admin/pages/downloads/versions/')) { const v = mockPage.versions.find(x => x.id === decodeURIComponent(path.split('/').pop())); return { html: v ? v.html : '' }; }
   if (path === '/api/config') return { apiKey: 'mock', authDomain: 'mock.firebaseapp.com', projectId: 'mock', appId: 'mock', messagingSenderId: 'mock', storageBucket: 'mock.appspot.com' };
   if (path === '/api/health') return { status: 'ok', service: 'cloudify' };
   if (path === '/api/me' && method === 'PATCH') return { ...MOCK_ME, ...(body || {}) };

@@ -1022,3 +1022,98 @@ body.admin.dark .tbl tbody tr:hover { background: color-mix(in srgb, var(--ink),
 
 /* Reducere animații pentru cine o cere */
 @media (prefers-reduced-motion: reduce) { .card, .btn, .pres-stage .enter, .pres-stage .leave { transition: none; animation-duration: .01ms !important; } }
+
+/* ============================================================
+   STANDARDE DE DIMENSIUNI — aceeași scală peste tot
+   • Spațiere: scară de 4/8 px (4·8·12·16·24·32·48·64)
+   • Controale: 40 (mic) · 48 (standard) · 56 (mare) px; zonă de atingere minimă 44×44 px (Apple HIG / WCAG 2.5.5)
+   • Text: 16 px de bază, 14 px secundar, 12 px etichete; linie 1.5
+   ============================================================ */
+:root {
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --ctl-sm: 40px; --ctl: 48px; --ctl-lg: 56px; --tap: 44px;
+  --fs-xs: .75rem; --fs-sm: .875rem; --fs-md: 1rem; --fs-lg: 1.25rem;
+}
+body { line-height: 1.5; }
+
+/* Butoane: trei mărimi, exact aceleași înălțimi */
+.btn { min-height: var(--ctl); padding: 0 var(--s5); font-size: var(--fs-md); line-height: 1.2; gap: var(--s2); }
+.btn-sm { min-height: var(--ctl-sm); padding: 0 var(--s4); font-size: var(--fs-sm); }
+.btn-lg { min-height: var(--ctl-lg); padding: 0 var(--s6); font-size: 1.125rem; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn-sm svg { width: 16px; height: 16px; }
+.btn-lg svg { width: 20px; height: 20px; }
+
+/* Butoane-iconiță și elemente din bara de sus: 44 px */
+.icon-btn { width: var(--tap); height: var(--tap); min-width: var(--tap); min-height: var(--tap); padding: 0; display: inline-grid; place-items: center; }
+.icon-btn svg { width: 20px; height: 20px; }
+.nav-search, .nav-user { height: var(--tap); min-height: var(--tap); }
+.nav-search input { height: 100%; }
+.live-pill { height: 32px; display: inline-flex; align-items: center; }
+
+/* Câmpuri */
+.input, .select { height: var(--ctl); min-height: var(--ctl); padding: 0 var(--s4); }
+.textarea { padding: var(--s3) var(--s4); min-height: 96px; line-height: 1.5; }
+.field > label { font-size: var(--fs-sm); }
+.field .hint, .hint { font-size: var(--fs-sm); }
+
+/* Etichete și insigne */
+.chip { min-height: 32px; padding: 0 var(--s3); display: inline-flex; align-items: center; font-size: var(--fs-sm); }
+.tab { min-height: var(--ctl-sm); padding: 0 var(--s4); display: inline-flex; align-items: center; }
+
+/* Carduri: umplere și spațiu între ele pe scara de 8 px */
+.card { padding: var(--s5); }
+.plaque { padding: var(--s5); gap: var(--s3); }
+.grid, .file-grid { gap: var(--s5); }
+@media (max-width: 720px) { .card, .plaque { padding: var(--s4); } .grid, .file-grid { gap: var(--s4); } }
+.stack { gap: var(--s5); }
+
+/* Telefon mic: aceeași scară, doar puțin mai compact în bara de sus */
+@media (max-width: 560px) {
+  .icon-btn, .nav-user { height: var(--tap); }
+  .icon-btn { width: var(--tap); }
+  .nav-actions { gap: var(--s1); }
+}
+@media (max-width: 340px) { .icon-btn { width: var(--ctl-sm); min-width: var(--ctl-sm); height: var(--ctl-sm); min-height: var(--ctl-sm); } .nav-user { height: var(--ctl-sm); min-height: var(--ctl-sm); } }
+
+/* ---- fișier: ShareID/PIN/dimensiune — informațiile de sub titlu au aer între ele (era lipit: „21.1 MBcu PINse șterge”) ---- */
+.meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); font-size: var(--fs-sm); color: var(--ink-soft); }
+.meta-row > * { white-space: nowrap; }
+.meta-row > .chip { margin-right: 0; }
+
+/* ---- Chat: butonul de fișier, câmpul și „Trimite” sunt pe aceeași linie și aceeași înălțime (48 px) ---- */
+.msg-compose { align-items: flex-end; gap: var(--s2); padding: var(--s3); }
+.msg-compose .icon-btn, .msg-compose .msg-send { width: var(--ctl); min-width: var(--ctl); height: var(--ctl); min-height: var(--ctl); flex: none; margin: 0; }
+.msg-compose .msg-send { width: auto; padding: 0 var(--s5); }
+.msg-compose .textarea { height: var(--ctl); min-height: var(--ctl); max-height: 144px; padding: 11px var(--s4); line-height: 22px; margin: 0; align-self: flex-end; }
+@media (max-width: 720px) { .msg-compose .msg-send { width: var(--ctl); padding: 0; } }
+
+/* ============ Admin → Pagină de Descărcări (editor de cod) ============ */
+.dlp { display: grid; gap: var(--s4); }
+.dlp-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.dlp-info p { margin: var(--s2) 0 0; max-width: 80ch; }
+.dlp-stat { font-size: var(--fs-sm); }
+.dlp-dirty { color: var(--orange-deep); font-weight: 800; }
+.dlp-over { color: #b3261e; font-weight: 800; }
+.dlp-actions { display: flex; flex-wrap: wrap; gap: var(--s3); justify-content: flex-start; }
+.dlp-seg { display: none; gap: var(--s2); }
+.dlp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); height: clamp(480px, 72vh, 840px); }
+.dlp-pane { display: flex; min-height: 0; min-width: 0; border: 2px solid var(--ink); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow-sm); }
+.dlp-code { background: #14110f; color: #f3eee3; }
+.dlp-gutter { margin: 0; flex: none; width: 4ch; box-sizing: content-box; padding: 12px 8px 12px 12px; text-align: right; color: #8d867b; font: 13px/20px var(--mono); overflow: hidden; user-select: none; border-right: 1px solid #ffffff22; white-space: pre; }
+.dlp-editor { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; resize: none; background: transparent; color: inherit; font: 13px/20px var(--mono); padding: 12px; tab-size: 2; -moz-tab-size: 2; white-space: pre; overflow: auto; caret-color: var(--orange); }
+.dlp-editor::placeholder { color: #8d867b; }
+.dlp-prev { flex-direction: column; background: #fff; }
+.dlp-prevbar { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border-bottom: 2px solid var(--ink); background: var(--cream-2); color: var(--ink); flex: none; flex-wrap: wrap; }
+.dlp-prevbar .btn { margin-left: auto; }
+.dlp-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.dlp-vers { display: grid; gap: 0; min-width: min(420px, 78vw); }
+.dlp-ver { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--ink-line); }
+.dlp-ver:last-child { border-bottom: 0; }
+@media (max-width: 1000px) {
+  .dlp-head { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  .dlp-actions { justify-content: flex-start; }
+  .dlp-seg { display: flex; }
+  .dlp-split { grid-template-columns: minmax(0, 1fr); height: clamp(420px, 68vh, 760px); }
+  .dlp-split.show-code .dlp-prev, .dlp-split.show-prev .dlp-code { display: none; }
+}
