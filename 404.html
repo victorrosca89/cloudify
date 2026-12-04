@@ -4,16 +4,121 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <title>Cloudify</title>
+  <title>404 — Cloudify</title>
+  <meta name="theme-color" content="#F3EEE3">
+  <meta name="cloudify-api-base" content="https://victorrosca89-cloudify.hf.space">
+  <meta name="cloudify-launch-at" content="2026-12-10T15:30:00+02:00">
+  <meta name="cloudify-downloads-at" content="2026-12-11T15:30:00+02:00">
+  <script>
+    // GitHub Pages servește această pagină pe orice cale necunoscută: fixăm rădăcina site-ului pentru fișierele relative.
+    (function () {
+      var p = location.pathname.split('/');
+      var b = /github\.io$/.test(location.hostname) ? '/' + (p[1] || '') + '/' : '/';
+      document.write('<base href="' + b + '">');
+    })();
+  </script>
+  <script src="assets/js/redirect.js"></script>
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400..900;1,400..900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/remaster.css">
 </head>
 <body>
-  <main class="section"><div class="container center">
-    <h1>Cloudify</h1>
-    <p class="muted" id="msg">Te duc la pagina ta…</p>
-    <p><a class="btn btn-primary" href="./">Acasă</a></p>
-  </div></main>
-  <script src="assets/js/redirect.js"></script>
+  <div id="app">
+    <header class="nav">
+      <div class="container">
+        <a class="brand" href="./" aria-label="Cloudify — acasă" data-testid="nav-brand-logo"><img class="brand-logo brand-logo-nav" src="assets/img/logo-web.png" alt="Cloudify" width="640" height="422"></a>
+        <div class="nav-spacer"></div>
+        <div class="nav-actions">
+          <button class="lang-pill" type="button" data-testid="lang-switch" aria-label="Limba / Language">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+            <span class="lbl">RO</span>
+            <svg class="chev" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+          </button>
+          <a class="btn btn-sm nav-dl" href="download.html" data-testid="nav-download" title="Descarcă aplicația" aria-label="Descarcă aplicația"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><span class="lbl">Descarcă aplicația</span></a>
+          <a class="btn btn-primary btn-sm" href="./#/connect" data-testid="nav-login">Conectează-te</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="view">
+      <section class="nf2" data-testid="not-found-page">
+        <i class="wait-blob b1"></i><i class="wait-blob b2"></i>
+        <div class="nf2-stage">
+          <div class="nf2-digits" aria-hidden="true">
+            <span class="nf2-digit" style="--i:0">4</span>
+            <span class="nf2-digit" style="--i:1">0</span>
+            <span class="nf2-digit" style="--i:2">4</span>
+          </div>
+          <img class="nf2-img" id="nf-img" src="https://customer-assets-v7afamib.emergentagent.net/job_b7e8aae4-198e-456c-a65f-e94f8dfe4a5e/artifacts/427dfe8c3933a1be_404.png" alt="404 — astronaut pierdut printre nori" decoding="async" data-testid="not-found-image">
+        </div>
+        <div class="container nf-copy">
+          <span class="eyebrow" data-testid="nf-eyebrow">Eroare 404</span>
+          <h1 data-testid="nf-title">Ai ajuns pe un nor gol.</h1>
+          <p class="lede" data-testid="nf-lede">Pagina pe care o cauți nu mai e aici. Poate linkul e greșit, fișierul a expirat sau pagina nu a existat niciodată. Hai înapoi pe teren sigur.</p>
+          <div class="nf2-cards">
+            <a class="plaque nf2-card nf2-primary" href="./" data-testid="not-found-home">
+              <svg class="ico" viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.5 1.8A4.5 4.5 0 0 1 18 18H7Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>
+              <h3>Înapoi acasă</h3>
+              <span class="nf2-go"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
+            </a>
+            <a class="plaque nf2-card" href="./#/code" data-testid="not-found-code">
+              <svg class="ico" viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M9 4 7 20M17 4l-2 16M4 9h16M3 15h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+              <h3>Descarcă cu cod</h3>
+              <span class="nf2-go"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
+            </a>
+            <a class="plaque nf2-card" href="download.html" data-testid="not-found-download">
+              <svg class="ico" viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+              <h3>Aplicații</h3>
+              <span class="nf2-go"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="container">
+        <a class="foot-logo" href="./" aria-label="Cloudify" data-testid="footer-logo"><img class="brand-logo brand-logo-foot" src="assets/img/logo-web.png" alt="Cloudify" width="640" height="422"></a>
+        <div class="foot-links">
+          <a href="./#/despre" data-testid="footer-about-link">Despre</a>
+          <a href="./#/code" data-testid="footer-code-link">Descarcă cu cod</a>
+          <a href="download.html" data-testid="footer-downloads-link">Descarcă aplicația</a>
+          <span class="muted" id="yr">© Cloudify · creat de Roșca Victor</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+  <script>document.getElementById('yr').textContent = '© ' + new Date().getFullYear() + ' Cloudify · creat de Roșca Victor';</script>
+  <script type="module">
+    import { syncClock, isLive } from './assets/js/launch.js';
+    syncClock(document.querySelector('meta[name="cloudify-api-base"]') && document.querySelector('meta[name="cloudify-api-base"]').content).catch(() => {});
+    // parallax ușor pentru astronaut (doar desktop)
+    const img = document.getElementById('nf-img');
+    if (img && matchMedia('(pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      let raf = null;
+      addEventListener('mousemove', (e) => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = null;
+          img.style.setProperty('--px', ((e.clientX / innerWidth - 0.5) * 18).toFixed(1) + 'px');
+          img.style.setProperty('--py', ((e.clientY / innerHeight - 0.5) * 12).toFixed(1) + 'px');
+        });
+      });
+    }
+    // schimbă limba direct de pe bara de sus
+    const pill = document.querySelector('.lang-pill');
+    pill.addEventListener('click', () => {
+      const ord = ['ro', 'en', 'ru'];
+      const cur = localStorage.getItem('cfy-lang') || 'ro';
+      const next = ord[(ord.indexOf(cur) + 1) % ord.length];
+      localStorage.setItem('cfy-lang', next);
+      document.documentElement.lang = next;
+      location.reload();
+    });
+    try { const l = localStorage.getItem('cfy-lang'); if (l) { document.documentElement.lang = l; pill.querySelector('.lbl').textContent = l.toUpperCase(); } } catch (e) {}
+  </script>
 </body>
 </html>

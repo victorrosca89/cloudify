@@ -17,7 +17,7 @@ const EVENT_TITLES = {
   admin_granted: 'admin adăugat', admin_revoked: 'admin scos',
   verification_request: 'cerere de verificare', verification_approved: 'verificare aprobată',
   verification_ignored: 'verificare ignorată', verification_rejected: 'verificare refuzată',
-  integrity_error: 'eroare de integritate', page_edit: 'a modificat pagina de Descărcări',
+  integrity_error: 'eroare de integritate', page_edit: 'a modificat pagina de Descărcări', page_asset_add: 'a adăugat o imagine în pagina de Descărcări', page_asset_delete: 'a șters o imagine din pagina de Descărcări',
 };
 const EVENT_TYPES = Object.keys(EVENT_TITLES);
 
@@ -668,9 +668,10 @@ async function downloadsPage(ctx) {
   const openA = ui.el('a', { class: 'btn', attrs: { href: '../download.html', target: '_blank', rel: 'noopener' } }, [ui.icon('eye', { size: 16 }), document.createTextNode('Deschide pagina')]);
   const fileIn = ui.el('input', { attrs: { type: 'file', accept: '.html,.htm,text/html', hidden: 'true' } });
   const loadBtn = ui.el('button', { class: 'btn', type: 'button', onclick: () => fileIn.click() }, [ui.icon('upload', { size: 16 }), document.createTextNode('Încarcă .html')]);
+  const imgBtn = ui.el('button', { class: 'btn', type: 'button', attrs: { 'data-testid': 'dlp-images' } }, [ui.icon('image', { size: 16 }), document.createTextNode('Imagini')]);
   const verBtn = ui.el('button', { class: 'btn', type: 'button' }, [ui.icon('clock', { size: 16 }), document.createTextNode('Versiuni')]);
   const clearBtn = ui.el('button', { class: 'btn', type: 'button' }, [ui.icon('trash', { size: 16 }), document.createTextNode('Golește')]);
-  actions.append(saveBtn, openA, loadBtn, verBtn, clearBtn, fileIn);
+  actions.append(saveBtn, imgBtn, openA, loadBtn, verBtn, clearBtn, fileIn);
   head.append(info, actions);
   wrap.appendChild(head);
 
@@ -750,6 +751,99 @@ async function downloadsPage(ctx) {
       ])));
     } catch (e) { clear(body); body.appendChild(ui.el('p', { class: 'muted', text: (e && e.message) || 'Eroare.' })); }
   });
+
+  /* ---------- Imagini: se încarcă în Firebase și primesc un link public; se inserează în cod cu un click ---------- */
+  const ASSET_MAX = 900000;
+  const insertAtCursor = (text) => { const a = ta.selectionStart, b = ta.selectionEnd; ta.setRangeText(text, a, b, 'end'); ta.focus(); ta.dispatchEvent(new Event('input')); };
+  const imgTag = (url, name) => '<img src="' + url + '" alt="' + String(name || '').replace(/\.[^.]+$/, '').replace(/["<>]/g, '') + '" style="max-width:100%;height:auto">';
+  const fmtKb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+
+  // Pozele mari se micșorează automat în browser (max 1920 px, WebP/JPEG) ca să încapă; SVG/GIF/ICO se încarcă neschimbate.
+  async function prepareImage(file) {
+    const raw = /^image\/(svg\+xml|gif|x-icon|vnd\.microsoft\.icon)$/.test(file.type);
+    if (raw || (file.size <= 600000 && /^image\/(png|jpeg|webp)$/.test(file.type))) {
+      if (file.size > ASSET_MAX) throw new Error('„' + file.name + '” depășește ' + fmtKb(ASSET_MAX) + ' și nu poate fi micșorat automat (' + (file.type || 'format') + ').');
+      return file;
+    }
+    if (!/^image\//.test(file.type)) throw new Error('„' + file.name + '” nu e o imagine.');
+    const bmp = await createImageBitmap(file);
+    let scale = Math.min(1, 1920 / Math.max(bmp.width, bmp.height)), q = .86;
+    for (let i = 0; i < 8; i++) {
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      let type = 'image/webp', blob = await new Promise(r => c.toBlob(r, type, q));
+      if (!blob || blob.type !== 'image/webp') { type = 'image/jpeg'; blob = await new Promise(r => c.toBlob(r, type, q)); }
+      if (blob && blob.size <= 850000) return new File([blob], file.name.replace(/\.[^.]+$/, '') + (type === 'image/webp' ? '.webp' : '.jpg'), { type });
+      q = Math.max(.5, q - .1); scale *= .85;
+    }
+    throw new Error('Nu am reușit să micșorez „' + file.name + '” sub ' + fmtKb(ASSET_MAX) + '.');
+  }
+  async function uploadImages(files) {
+    const out = [];
+    for (const f of Array.from(files)) {
+      try { const r = await api.adminAssetUpload(await prepareImage(f)); out.push(r); }
+      catch (e) { ui.toast((e && e.message) || 'Nu am putut încărca imaginea.', 'err'); }
+    }
+    if (out.length) ui.toast(out.length === 1 ? 'Imagine încărcată.' : out.length + ' imagini încărcate.', 'ok');
+    return out;
+  }
+  // Tragi sau lipești (Ctrl+V) o imagine direct în editor: se încarcă și apare codul <img> la cursor
+  const imgFiles = (dt) => Array.from((dt && dt.files) || []).filter(f => /^image\//.test(f.type));
+  ta.addEventListener('dragover', (e) => { if (imgFiles(e.dataTransfer).length || Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault(); });
+  ta.addEventListener('drop', async (e) => { const fs = imgFiles(e.dataTransfer); if (!fs.length) return; e.preventDefault(); ui.toast('Se încarcă imaginea…', 'info'); const r = await uploadImages(fs); r.forEach(a => insertAtCursor(imgTag(api.assetUrl(a.url), a.name) + '\n')); });
+  ta.addEventListener('paste', async (e) => { const fs = imgFiles(e.clipboardData); if (!fs.length) return; e.preventDefault(); const r = await uploadImages(fs); r.forEach(a => insertAtCursor(imgTag(api.assetUrl(a.url), a.name) + '\n')); });
+
+  imgBtn.addEventListener('click', () => {
+    const body = ui.el('div', { class: 'dlp-imgs' });
+    const drop = ui.el('div', { class: 'dlp-drop', attrs: { tabindex: '0', role: 'button', 'aria-label': 'Alege imagini' } }, [ui.icon('image', { size: 28 }), ui.el('strong', { text: 'Trage imagini aici sau apasă ca să alegi' }), ui.el('small', { class: 'muted', text: 'PNG, JPEG, WebP, GIF, SVG, ICO · cele mari se micșorează automat · maxim ' + fmtKb(ASSET_MAX) + ' fiecare' })]);
+    const pick = ui.el('input', { attrs: { type: 'file', accept: 'image/*', multiple: 'true', hidden: 'true' } });
+    drop.addEventListener('click', () => pick.click());
+    drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); } });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', async (e) => { e.preventDefault(); drop.classList.remove('over'); await uploadImages(imgFiles(e.dataTransfer)); paint(); });
+    pick.addEventListener('change', async () => { const fs = Array.from(pick.files); pick.value = ''; await uploadImages(fs); paint(); });
+    const brandWrap = ui.el('div'); const tilesWrap = ui.el('div');
+    body.append(drop, pick, brandWrap, tilesWrap);
+    const m = ui.openModal({ title: 'Imagini pentru pagină', body });
+
+    const copy = (t) => ui.copyText(t, 'Link copiat');
+    const tile = (name, url, sizeTxt, extra) => {
+      const full = api.assetUrl(url);
+      const th = ui.el('div', { class: 'dlp-thumb' }, [ui.el('img', { attrs: { src: full, alt: name, loading: 'lazy' } })]);
+      const row = ui.el('div', { class: 'dlp-tile-b' }, [ui.el('strong', { class: 'dlp-tn', text: name, attrs: { title: name } }), ui.el('small', { class: 'muted', text: sizeTxt })]);
+      const btns = ui.el('div', { class: 'dlp-tbtn' }, [
+        ui.el('button', { class: 'btn btn-sm btn-primary', type: 'button', onclick: () => { insertAtCursor(imgTag(full, name)); m.close(); ui.toast('Cod <img> inserat la cursor.', 'ok'); } }, [document.createTextNode('Inserează')]),
+        ui.el('button', { class: 'btn btn-sm', type: 'button', onclick: () => copy(full) }, [ui.icon('copy', { size: 14 }), document.createTextNode('URL')]),
+      ]);
+      if (extra) btns.appendChild(extra);
+      row.appendChild(btns);
+      return ui.el('div', { class: 'dlp-tile' }, [th, row]);
+    };
+    // logo-ul Cloudify (din site) — gata de inserat
+    const base = new URL('../assets/img/', document.baseURI).href;
+    brandWrap.append(ui.el('h4', { class: 'dlp-h', text: 'Logo Cloudify' }),
+      ui.el('div', { class: 'dlp-tiles' }, [tile('logo-web.png', base + 'logo-web.png', 'logo, 126 KB'), tile('logo.png', base + 'logo.png', 'logo mare, 1.2 MB'), tile('favicon.png', base + 'favicon.png', 'iconiță')]));
+    async function paint() {
+      clear(tilesWrap); tilesWrap.appendChild(ui.spinner(22));
+      try {
+        const { assets } = await api.adminAssets(); clear(tilesWrap);
+        tilesWrap.appendChild(ui.el('h4', { class: 'dlp-h', text: 'Imaginile tale (' + assets.length + ')' }));
+        if (!assets.length) { tilesWrap.appendChild(ui.el('p', { class: 'muted', text: 'Nicio imagine încărcată încă.' })); return; }
+        const g = ui.el('div', { class: 'dlp-tiles' });
+        assets.forEach(a => {
+          const del = ui.el('button', { class: 'btn btn-sm', type: 'button', attrs: { 'aria-label': 'Șterge ' + a.name }, onclick: async () => {
+            if (!await ui.confirmDialog({ title: 'Ștergi imaginea?', message: 'Dacă pagina o folosește, va apărea ruptă.', confirmLabel: 'Șterge', danger: true })) return;
+            try { await api.adminAssetDelete(a.id); ui.toast('Imagine ștearsă.', 'ok'); paint(); } catch (e) { ui.toast((e && e.message) || 'Eroare.', 'err'); }
+          } }, [ui.icon('trash', { size: 14 })]);
+          g.appendChild(tile(a.name, a.url, fmtKb(a.size || 0), del));
+        });
+        tilesWrap.appendChild(g);
+      } catch (e) { clear(tilesWrap); tilesWrap.appendChild(ui.el('p', { class: 'muted', text: (e && e.message) || 'Eroare la încărcarea imaginilor.' })); }
+    }
+    paint();
+  });
+
 
   paintGutter(); paintStat(); paintPrev();
   return wrap;

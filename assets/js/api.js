@@ -26,7 +26,9 @@ export class ApiError extends Error {
 // main.js înregistrează aici handlerul de 401. `expired` = true doar când serverul a respins și un token proaspăt.
 let unauthorizedHandler = null;
 let suspendedHandler = null;
+let prelaunchHandler = null;
 export function setSuspendedHandler(fn) { suspendedHandler = fn; }
+export function setPrelaunchHandler(fn) { prelaunchHandler = fn; }
 export function setUnauthorizedHandler(fn) { unauthorizedHandler = fn; }
 
 function defaultErr(status) {
@@ -75,6 +77,7 @@ async function req(path, { method = 'GET', body, headers, allowNoAuth = false, s
   if (!r.ok) {
     const detail = (data && data.detail) || defaultErr(r.status);
     if (r.status === 403 && detail === 'SUSPENDED') { if (suspendedHandler) suspendedHandler(); throw new ApiError('SUSPENDED', 403, data); }
+    if (r.status === 403 && detail === 'PRELAUNCH') { if (prelaunchHandler) prelaunchHandler(); throw new ApiError('PRELAUNCH', 403, data); }
     if (r.status === 401) { if (unauthorizedHandler) unauthorizedHandler(true); }
     else if (!skipToast) toast(detail, 'err');
     throw new ApiError(detail, r.status, data);
@@ -158,6 +161,16 @@ export const blockUser = (username) => req('/api/messages/block', { method: 'POS
 export const unblockUser = (username) => req(`/api/messages/block/${encodeURIComponent(username)}`, { method: 'DELETE' });
 export const shareOpen = (share_id, pin = '') => req('/api/share/open', { method: 'POST', body: { share_id, pin }, skipToast: true });
 export const probeCode = (share_id) => req('/api/download/probe', { method: 'POST', body: { share_id }, skipToast: true });
+/* grupuri (serverul le primește după redeploy; până atunci, groupsStore cade pe modul local) */
+export const groupList = () => req('/api/groups', { skipToast: true });
+export const groupCreate = (body) => req('/api/groups', { method: 'POST', body, skipToast: true });
+export const groupGet = (id) => req(`/api/groups/${encodeURIComponent(id)}`, { skipToast: true });
+export const groupUpdate = (id, body) => req(`/api/groups/${encodeURIComponent(id)}`, { method: 'PATCH', body, skipToast: true });
+export const groupDelete = (id) => req(`/api/groups/${encodeURIComponent(id)}`, { method: 'DELETE', skipToast: true });
+export const groupAddMember = (id, username) => req(`/api/groups/${encodeURIComponent(id)}/members`, { method: 'POST', body: { username }, skipToast: true });
+export const groupRemoveMember = (id, username) => req(`/api/groups/${encodeURIComponent(id)}/members/${encodeURIComponent(username)}`, { method: 'DELETE', skipToast: true });
+export const groupMessages = (id, limit = 100) => req(`/api/groups/${encodeURIComponent(id)}/messages?limit=${limit}`, { skipToast: true });
+export const groupSend = (id, text) => req(`/api/groups/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { text }, skipToast: true });
 
 /* admin */
 export const adminUsers = (online_only = false) => req(`/api/admin/users?online_only=${online_only}`);
@@ -177,6 +190,10 @@ export const adminPageSave = (html) => req('/api/admin/pages/downloads', { metho
 export const adminPageVersions = () => req('/api/admin/pages/downloads/versions');
 export const adminPageVersion = (id) => req(`/api/admin/pages/downloads/versions/${encodeURIComponent(id)}`);
 export const downloadsPageUrl = () => API_BASE + '/page/downloads';
+export const adminAssets = () => req('/api/admin/pages/assets');
+export const adminAssetUpload = (file) => { const fd = new FormData(); fd.append('file', file); return req('/api/admin/pages/assets', { method: 'POST', body: fd }); };
+export const adminAssetDelete = (id) => req(`/api/admin/pages/assets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const assetUrl = (u) => (/^(https?:|data:|blob:)/.test(u) ? u : API_BASE + u);
 export const addAdmin = (email) => req('/api/admin/admins', { method: 'POST', body: { email } });
 export const removeAdmin = (email) => req('/api/admin/admins', { method: 'DELETE', body: { email } });
 
@@ -273,12 +290,17 @@ const MOCK_HISTORY = [
 function mock(path, method, body) {
   return new Promise((resolve, reject) => setTimeout(() => { try { resolve(mockData(path, method, body)); } catch (e) { reject(e); } }, 250 + Math.random() * 250));
 }
-const mockPage = { html: '', updated_at: null, updated_by: null, versions: [] };
+const mockPage = { html: '', updated_at: null, updated_by: null, versions: [], assets: [] };
 function mockData(path, method, body) {
   if (path === '/api/admin/pages/downloads') {
     if (method === 'PUT') { if (mockPage.html) mockPage.versions.unshift({ id: String(Date.now()), ts: mockPage.updated_at, by: mockPage.updated_by, size: mockPage.html.length, html: mockPage.html }); mockPage.html = body.html; mockPage.updated_at = new Date().toISOString(); mockPage.updated_by = 'victor'; return { ok: true, updated_at: mockPage.updated_at, updated_by: 'victor', size: body.html.length }; }
     return { html: mockPage.html, updated_at: mockPage.updated_at, updated_by: mockPage.updated_by, max_bytes: 900000 };
   }
+  if (path === '/api/admin/pages/assets') {
+    if (method === 'POST') { const f = body.get('file'); const a = { id: 'mock' + Date.now() + Math.floor(Math.random() * 99), name: f.name, ctype: f.type || 'image/png', size: f.size, ts: new Date().toISOString(), by: 'victor', url: URL.createObjectURL(f) }; mockPage.assets.unshift(a); return a; }
+    return { assets: mockPage.assets, max_bytes: 900000, limit: 80 };
+  }
+  if (path.startsWith('/api/admin/pages/assets/') && method === 'DELETE') { const id = decodeURIComponent(path.split('/').pop()); mockPage.assets = mockPage.assets.filter(a => a.id !== id); return { ok: true }; }
   if (path === '/api/admin/pages/downloads/versions') return { versions: mockPage.versions.map(v => ({ id: v.id, ts: v.ts, by: v.by, size: v.size })) };
   if (path.startsWith('/api/admin/pages/downloads/versions/')) { const v = mockPage.versions.find(x => x.id === decodeURIComponent(path.split('/').pop())); return { html: v ? v.html : '' }; }
   if (path === '/api/config') return { apiKey: 'mock', authDomain: 'mock.firebaseapp.com', projectId: 'mock', appId: 'mock', messagingSenderId: 'mock', storageBucket: 'mock.appspot.com' };

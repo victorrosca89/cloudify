@@ -70,6 +70,9 @@ const ICONS = {
   star: P("M12 3l2.9 6 6.1.9-4.4 4.3 1 6.1L12 17.8 6.4 20.3l1-6.1L3 9.9 9.1 9 12 3Z"),
   at: `<circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2" fill="none"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>`,
   users: P("M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5M17 4a4 4 0 0 1 0 7.5M22 21c0-2.6-1.8-4.5-4.5-5.2"),
+  phone: `<rect x="7" y="2.5" width="10" height="19" rx="2.2" stroke="currentColor" stroke-width="2" fill="none"/>` + P("M11 18.5h2"),
+  monitor: `<rect x="3" y="4" width="18" height="12" rx="2" stroke="currentColor" stroke-width="2" fill="none"/>` + P("M8 20h8M12 16v4"),
+  globe: `<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/>` + P("M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3Z"),
 };
 export function icon(name, opts = {}) {
   const body = ICONS[name] || '';

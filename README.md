@@ -29,3 +29,12 @@ assets/js/views/  → un fișier pentru fiecare ecran
 ## Test fără server
 În `assets/js/api.js`: `export const DEV_MOCK = true;`, apoi `python3 -m http.server` în folder.
 Pentru producție lasă `DEV_MOCK = false`.
+
+## Lansare (mod test / BETA)
+- Data lansării: **10 decembrie 2026, 15:30** (ora României). Aplicațiile: **din 11 decembrie 2026**.
+- Până la lansare: `index.html` arată pagina de așteptare cu cronometru. Se conectează (Google / email) doar administratorii și văd aplicația completă, cu bara „MOD TEST · BETA”.
+- Serverul aplică aceeași regulă: oricine nu e admin primește `403 PRELAUNCH` (și nu i se creează cont). Admin = Google cu email verificat.
+- La ora lansării totul se schimbă singur (fără repornire, fără modificări de cod): bara BETA dispare, vizitatorii văd aplicația.
+- Se schimbă datele din `<meta name="cloudify-launch-at">` / `cloudify-downloads-at` (index, admin, download, 404) și pe server din variabilele `LAUNCH_AT` / `DOWNLOADS_AT`. Serverul are ultimul cuvânt (`/api/launch`).
+- `download.html`: aceleași antet și subsol ca aplicația; linkurile reale pentru .apk / .exe se pun în `assets/js/views/download.js` (câmpul `href`).
+- `404.html`: pagina modernă cu imaginea liberă pe pagină (fără container).
