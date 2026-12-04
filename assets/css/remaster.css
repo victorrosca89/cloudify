@@ -103,9 +103,6 @@ body::after {
 .menu a.danger, .menu button.danger { color: var(--orange); }
 
 /* limbi și în sertarul mobil */
-.mobile-lang { display: flex; align-items: center; gap: .4rem; margin-top: .75rem; padding-top: .75rem; border-top: 2px solid var(--ink); }
-.mobile-lang svg { width: 16px; height: 16px; color: var(--ink-soft); }
-.mobile-lang .chip { cursor: pointer; min-height: 34px; }
 
 /* ---------- cronometrul: sare bengos la fiecare secundă ---------- */
 .cd-num { font-weight: 400; font-size: clamp(2.1rem, 6.5vw, 3.8rem); }
@@ -206,7 +203,7 @@ body::after {
 @keyframes digitPop { from { opacity: 0; transform: translateY(60px) scale(.7) rotate(4deg); } to { opacity: 1; transform: none; } }
 .nf2-img {
   position: absolute; left: 50%; bottom: -6%; width: min(58%, 430px); transform: translateX(-50%);
-  translate: var(--px, 0) var(--py, 0);
+  translate: none;
   animation: none; filter: drop-shadow(0 18px 24px rgba(17,17,17,.18));
   pointer-events: none;
 }
@@ -267,19 +264,42 @@ code.kbd { border-radius: 4px; }
 /* Cloudify polish: fundal viu, dar discret, fără să concureze cu conținutul */
 body { position: relative; isolation: isolate; }
 #app { position: relative; z-index: 1; }
+body::before, body::after {
+  content: ""; position: fixed; pointer-events: none; z-index: 0;
+  background-repeat: no-repeat;
+  filter: blur(1px);
+}
+/* Norișori difuzi în burnt orange, intenționat foarte discreți. */
 body::before {
-  content: ""; position: fixed; inset: -18vh -12vw; z-index: 0; pointer-events: none;
-  background:
-    radial-gradient( circle at 12% 24%, rgba(217,84,30,.10) 0 7rem, transparent 7.2rem),
-    radial-gradient( circle at 84% 18%, rgba(110,153,177,.13) 0 9rem, transparent 9.2rem),
-    radial-gradient( circle at 74% 78%, rgba(217,84,30,.07) 0 11rem, transparent 11.2rem),
-    radial-gradient( ellipse at 32% 88%, rgba(143,174,183,.12) 0 13rem, transparent 13.2rem);
-  background-size: 120% 120%; animation: cloudifyAtmosphere 34s ease-in-out infinite alternate;
+  inset: -8vh -8vw;
+  background-image:
+    radial-gradient(ellipse 7rem 3.4rem at 18% 22%, rgba(190,91,49,.075) 0 66%, transparent 70%),
+    radial-gradient(ellipse 5.2rem 4.1rem at 14% 20%, rgba(190,91,49,.075) 0 66%, transparent 70%),
+    radial-gradient(ellipse 5.6rem 3.8rem at 22% 19%, rgba(190,91,49,.075) 0 66%, transparent 70%),
+    radial-gradient(ellipse 10rem 4.5rem at 82% 36%, rgba(190,91,49,.065) 0 66%, transparent 70%),
+    radial-gradient(ellipse 6rem 4rem at 77% 33%, rgba(190,91,49,.065) 0 66%, transparent 70%),
+    radial-gradient(ellipse 6.5rem 4.2rem at 87% 32%, rgba(190,91,49,.065) 0 66%, transparent 70%);
+  animation: cloudifyCloudDrift 46s ease-in-out infinite alternate;
 }
-@keyframes cloudifyAtmosphere {
-  0% { transform: translate3d(-1.2%, -.6%, 0) scale(1); background-position: 0 0, 100% 0, 100% 100%, 0 100%; }
-  100% { transform: translate3d(1.2%, .8%, 0) scale(1.035); background-position: 8% 12%, 92% 10%, 88% 90%, 12% 86%; }
+body::after {
+  inset: -5vh -10vw;
+  background-image:
+    radial-gradient(ellipse 8rem 3.8rem at 34% 76%, rgba(190,91,49,.05) 0 66%, transparent 70%),
+    radial-gradient(ellipse 5.5rem 4.2rem at 29% 73%, rgba(190,91,49,.05) 0 66%, transparent 70%),
+    radial-gradient(ellipse 5.8rem 4rem at 39% 72%, rgba(190,91,49,.05) 0 66%, transparent 70%),
+    radial-gradient(ellipse 7rem 3.2rem at 92% 84%, rgba(190,91,49,.045) 0 66%, transparent 70%),
+    radial-gradient(ellipse 4.8rem 3.7rem at 88% 81%, rgba(190,91,49,.045) 0 66%, transparent 70%),
+    radial-gradient(ellipse 5rem 3.5rem at 97% 80%, rgba(190,91,49,.045) 0 66%, transparent 70%);
+  animation: cloudifyCloudDrift 58s ease-in-out infinite alternate-reverse;
 }
+@keyframes cloudifyCloudDrift {
+  from { transform: translate3d(-1.2%, -.5%, 0); }
+  to { transform: translate3d(1.2%, .8%, 0); }
+}
+.nf2-explanation { max-width: 720px; margin: .25rem auto 1.5rem; text-align: center; }
+.nf2-eyebrow { display: inline-block; margin-bottom: .45rem; color: var(--orange); font-size: .75rem; font-weight: 850; letter-spacing: .14em; }
+.nf2-explanation h1 { margin: 0 0 .65rem; font-size: clamp(1.65rem, 3.5vw, 2.45rem); line-height: 1.12; letter-spacing: -.035em; }
+.nf2-explanation p { max-width: 68ch; margin: 0 auto; color: var(--ink-soft); line-height: 1.7; font-size: 1rem; }
 
 /* Meniurile limbă / acțiuni / profil rămân lipite de headerul sticky la scroll. */
 .menu { position: fixed; z-index: 120; max-height: min(70vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
@@ -323,7 +343,7 @@ body::before {
 /* 404: ilustrația este singurul element central — fără cifre suprapuse. */
 .nf2 { padding-top: clamp(1rem, 4vw, 2.5rem); }
 .nf2-stage { width: min(94vw, 760px); aspect-ratio: 16 / 10; display: grid; place-items: center; }
-.nf2-img { position: relative; inset: auto; left: auto; bottom: auto; display: block; width: min(78%, 560px); max-height: 100%; object-fit: contain; transform: none; translate: var(--px, 0) var(--py, 0); }
+.nf2-img { position: relative; inset: auto; left: auto; bottom: auto; display: block; width: min(78%, 560px); max-height: 100%; object-fit: contain; transform: none; translate: none; }
 .nf2-cards { margin-top: 1.4rem; gap: .85rem; }
 .nf2-card { min-height: 160px; padding: 1.15rem; border: 1.5px solid var(--ink); border-radius: 12px; background: color-mix(in srgb, var(--cream) 88%, transparent); box-shadow: 0 5px 16px rgba(17,17,17,.06); transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease; }
 .nf2-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(17,17,17,.10); }
@@ -334,6 +354,9 @@ body::before {
 
 /* Mișcare redusă: fundalul și micro-interacțiunile se opresc complet. */
 @media (prefers-reduced-motion: reduce) {
-  body::before { animation: none !important; }
+  body::before, body::after { animation: none !important; }
   .menu.menu-pop, .home-actions-grid > .plaque, .msg-row, .nf2-card { animation: none !important; transition: none !important; }
 }
+
+/* 404: ilustrația rămâne complet statică, independent de poziția cursorului. */
+.nf2-img { transform: none !important; translate: none !important; animation: none !important; }

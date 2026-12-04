@@ -1,5 +1,4 @@
-// notfound.js — pagina 404, refăcută: cifre uriașe populate treaptă, astronaut care plutește (cu parallax la mouse)
-// și carduri-CTA. Imaginea stă liberă pe pagină, fără chenar.
+// notfound.js — pagină 404 cu explicație clară și acțiuni utile.
 import * as ui from '../ui.js';
 import { tr } from '../i18n.js';
 
@@ -21,7 +20,6 @@ const T = {
 export async function render(ctx) {
   const pre = ctx && ctx.isAdminPage ? '../' : '';
   const root = ui.el('section', { class: 'nf2', attrs: { 'data-testid': 'not-found-page' } });
-  root.append(ui.el('i', { class: 'wait-blob b1' }), ui.el('i', { class: 'wait-blob b2' }));
 
   const stage = ui.el('div', { class: 'nf2-stage' });
   const img = ui.el('img', { class: 'nf2-img', attrs: { src: NOT_FOUND_IMG, alt: '404 — astronaut pierdut printre nori', decoding: 'async', 'data-testid': 'not-found-image' } });
@@ -29,6 +27,12 @@ export async function render(ctx) {
   root.appendChild(stage);
 
   const c = ui.el('div', { class: 'container nf-copy' });
+  const explanation = ui.el('div', { class: 'nf2-explanation' }, [
+    ui.el('span', { class: 'nf2-eyebrow', text: 'EROARE 404' }),
+    ui.el('h1', { text: 'Pagina pe care o cauți nu a fost găsită.' }),
+    ui.el('p', { text: 'Adresa accesată nu duce la o pagină disponibilă în Cloudify. Este posibil ca linkul să fie incomplet sau scris greșit, pagina să fi fost mutată ori fișierul distribuit să fi expirat. Verifică adresa sau folosește una dintre opțiunile de mai jos pentru a continua.' }),
+  ]);
+  c.appendChild(explanation);
 
   const cards = ui.el('div', { class: 'nf2-cards' });
   const mk = (href, ic, label, testid, primary) => ui.el('a', { class: 'plaque nf2-card' + (primary ? ' nf2-primary' : ''), attrs: { href: pre + href, 'data-testid': testid } }, [ui.icon(ic, { class: 'ico' }), ui.el('h3', { text: label }), ui.el('span', { class: 'nf2-go' }, [document.createTextNode(ui.iconHtml('arrow') ? '' : ''), ui.icon('arrow', { size: 18 })])]);
@@ -40,21 +44,5 @@ export async function render(ctx) {
   c.appendChild(cards);
   root.appendChild(c);
 
-  // parallax ușor la mouse (doar desktop, fără prefers-reduced-motion)
-  if (window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    let raf = null;
-    const onMove = (e) => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = null;
-        if (!img.isConnected) { window.removeEventListener('mousemove', onMove); return; }
-        const dx = (e.clientX / window.innerWidth - 0.5) * 18;
-        const dy = (e.clientY / window.innerHeight - 0.5) * 12;
-        img.style.setProperty('--px', dx.toFixed(1) + 'px');
-        img.style.setProperty('--py', dy.toFixed(1) + 'px');
-      });
-    };
-    window.addEventListener('mousemove', onMove);
-  }
   return root;
 }

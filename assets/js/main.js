@@ -5,7 +5,7 @@ import * as api from './api.js';
 import * as auth from './auth.js';
 import { forget, put } from './live.js';
 import * as L from './launch.js';
-import { tr, getLang, setLang, onLang, LANGS } from './i18n.js';
+import { tr, onLang } from './i18n.js';
 import { dateLong, dateShort, timeHM } from './i18n.js';
 
 // View-urile se încarcă doar când e nevoie (pornire mai rapidă)
@@ -381,20 +381,6 @@ function openMenuAt(anchor, items) {
   anchor.setAttribute && anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => document.addEventListener('click', closeMenuOnce, true), 0);
 }
-// comutatorul de limbă (RO / EN / RU)
-function langPill() {
-  const b = ui.el('button', { class: 'lang-pill', type: 'button', attrs: { 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'Language / Limba / Язык', 'data-testid': 'lang-switch', title: 'Română · English · Русский' } }, [
-    ui.icon('globe', { size: 16 }),
-    ui.el('span', { class: 'lbl', text: getLang().toUpperCase() }),
-    ui.icon('chevron', { class: 'chev' }),
-  ]);
-  b.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (closeAnyMenu()) return;
-    openMenuAt(b, LANGS.map(l => ({ label: l.label, icon: 'globe', on: l.id === getLang(), onClick: () => setLang(l.id) })));
-  });
-  return b;
-}
 // meniul de acțiuni din cluster (caret): tot ce nu încapă ca butoane
 function actionCluster() {
   const cl = ui.el('div', { class: 'nav-cluster', attrs: { 'data-testid': 'nav-cluster', role: 'group', 'aria-label': tr(T.more) } });
@@ -457,7 +443,6 @@ function rebuildNav() {
     const mn = document.querySelector('.mobile-nav'); if (mn) mn.remove();
     return;
   }
-  actions.appendChild(langPill());
   if (!u) {
     if (isAdminPage) actions.appendChild(themeToggle());
     actions.appendChild(downloadNavBtn());
@@ -525,14 +510,6 @@ function rebuildMobileNav() {
     else { a.setAttribute('href', href); a.addEventListener('click', () => toggleMobileNav(false)); }
     m.appendChild(a);
   });
-  // limbile, în sertar
-  const langRow = ui.el('div', { class: 'mobile-lang' }, [ui.icon('globe', { size: 16 })]);
-  LANGS.forEach(l => {
-    const b = ui.el('button', { class: 'chip' + (l.id === getLang() ? ' on' : ''), type: 'button', text: l.label, attrs: { 'data-testid': 'mobile-lang-' + l.id } });
-    b.addEventListener('click', () => { setLang(l.id); rebuildMobileNav(); });
-    langRow.appendChild(b);
-  });
-  m.appendChild(langRow);
   document.body.appendChild(m);
 }
 function toggleMobileNav(open) {

@@ -32,11 +32,6 @@
         <a class="brand" href="./" aria-label="Cloudify — acasă" data-testid="nav-brand-logo"><img class="brand-logo brand-logo-nav" src="assets/img/logo-web.png" alt="Cloudify" width="640" height="422"></a>
         <div class="nav-spacer"></div>
         <div class="nav-actions">
-          <button class="lang-pill" type="button" data-testid="lang-switch" aria-label="Limba / Language">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
-            <span class="lbl">RO</span>
-            <svg class="chev" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-          </button>
           <a class="btn btn-sm nav-dl" href="download.html" data-testid="nav-download" title="Descarcă aplicația" aria-label="Descarcă aplicația"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg><span class="lbl">Descarcă aplicația</span></a>
           <a class="btn btn-primary btn-sm" href="./#/connect" data-testid="nav-login">Conectează-te</a>
         </div>
@@ -45,11 +40,15 @@
 
     <main id="view">
       <section class="nf2" data-testid="not-found-page">
-        <i class="wait-blob b1"></i><i class="wait-blob b2"></i>
         <div class="nf2-stage">
           <img class="nf2-img" id="nf-img" src="https://customer-assets-v7afamib.emergentagent.net/job_b7e8aae4-198e-456c-a65f-e94f8dfe4a5e/artifacts/427dfe8c3933a1be_404.png" alt="404 — astronaut pierdut printre nori" decoding="async" data-testid="not-found-image">
         </div>
         <div class="container nf-copy">
+          <div class="nf2-explanation">
+            <span class="nf2-eyebrow">EROARE 404</span>
+            <h1>Pagina pe care o cauți nu a fost găsită.</h1>
+            <p>Adresa accesată nu duce la o pagină disponibilă în Cloudify. Este posibil ca linkul să fie incomplet sau scris greșit, pagina să fi fost mutată ori fișierul distribuit să fi expirat. Verifică adresa sau folosește una dintre opțiunile de mai jos pentru a continua.</p>
+          </div>
           <div class="nf2-cards">
             <a class="plaque nf2-card nf2-primary" href="./" data-testid="not-found-home">
               <svg class="ico" viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.5 1.8A4.5 4.5 0 0 1 18 18H7Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>
@@ -87,49 +86,6 @@
   <script type="module">
     import { syncClock, isLive } from './assets/js/launch.js';
     syncClock(document.querySelector('meta[name="cloudify-api-base"]') && document.querySelector('meta[name="cloudify-api-base"]').content).catch(() => {});
-    // parallax ușor pentru astronaut (doar desktop)
-    const img = document.getElementById('nf-img');
-    if (img && matchMedia('(pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      let raf = null;
-      addEventListener('mousemove', (e) => {
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = null;
-          img.style.setProperty('--px', ((e.clientX / innerWidth - 0.5) * 18).toFixed(1) + 'px');
-          img.style.setProperty('--py', ((e.clientY / innerHeight - 0.5) * 12).toFixed(1) + 'px');
-        });
-      });
-    }
-    // schimbă limba direct de pe bara de sus
-    const pill = document.querySelector('.lang-pill');
-    const translations = {
-      ro: ['Înapoi acasă', 'Descarcă cu cod', 'Aplicații'],
-      en: ['Back home', 'Download with code', 'Apps'],
-      ru: ['На главную', 'Скачать по коду', 'Приложения']
-    };
-    function applyLanguage(lang) {
-      const labels = translations[lang] || translations.ro;
-      const links = [document.querySelector('[data-testid="not-found-home"] h3'), document.querySelector('[data-testid="not-found-code"] h3'), document.querySelector('[data-testid="not-found-download"] h3')];
-      links.forEach((node, i) => { if (node) node.textContent = labels[i]; });
-      document.documentElement.lang = lang;
-      if (pill) { const label = pill.querySelector('.lbl'); if (label) label.textContent = lang.toUpperCase(); }
-      const login = document.querySelector('[data-testid="nav-login"]');
-      if (login) login.textContent = ({ro:'Conectează-te',en:'Sign in',ru:'Войти'})[lang];
-      const about = document.querySelector('[data-testid="footer-about-link"]');
-      const code = document.querySelector('[data-testid="footer-code-link"]');
-      const downloads = document.querySelector('[data-testid="footer-downloads-link"]');
-      if (about) about.textContent = ({ro:'Despre',en:'About',ru:'О Cloudify'})[lang];
-      if (code) code.textContent = ({ro:'Descarcă cu cod',en:'Download with code',ru:'Скачать по коду'})[lang];
-      if (downloads) downloads.textContent = ({ro:'Descarcă aplicația',en:'Download app',ru:'Скачать приложение'})[lang];
-    }
-    if (pill) pill.addEventListener('click', () => {
-      const ord = ['ro', 'en', 'ru'];
-      let cur = 'ro'; try { cur = localStorage.getItem('cfy-lang') || 'ro'; } catch (e) {}
-      const next = ord[(ord.indexOf(cur) + 1) % ord.length];
-      try { localStorage.setItem('cfy-lang', next); } catch (e) {}
-      applyLanguage(next);
-    });
-    try { applyLanguage(localStorage.getItem('cfy-lang') || 'ro'); } catch (e) { applyLanguage('ro'); }
   </script>
 </body>
 </html>
