@@ -267,6 +267,6 @@ export async function render(ctx) {
     if (document.hidden) return;
     loadList();
     if (loadThread) loadThread(false);
-  }, 4000);
+  }, 1000);
   return root;
 }

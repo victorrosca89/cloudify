@@ -115,7 +115,7 @@ export async function render(ctx) {
     if (peek('search:' + JSON.stringify(state)) === undefined) { clear(results); results.appendChild(ui.skeletonsGrid(4)); }
     const st = { ...state };
     handle = live({
-      key: 'search:' + JSON.stringify(st), host: results, every: 10000, load: () => load(st), render: paint,
+      key: 'search:' + JSON.stringify(st), host: results, every: 1000, load: () => load(st), render: paint,
       onError: (e) => { clear(results); results.appendChild(emptyState(tr(T.fail), (e && e.message) || tr(T.retry), 'alert')); },
     });
   };

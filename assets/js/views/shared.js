@@ -217,7 +217,7 @@ export function liveStats() {
     } catch { /* rămân cifrele vechi */ }
   };
   paint();
-  const t = setInterval(() => { if (!document.body.contains(box)) { clearInterval(t); return; } if (!document.hidden) paint(); }, 20000);
+  const t = setInterval(() => { if (!document.body.contains(box)) { clearInterval(t); return; } if (!document.hidden) paint(); }, 1000);
   return box;
 }
 

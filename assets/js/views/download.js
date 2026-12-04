@@ -26,9 +26,9 @@ const T = {
 
 // href: adresa fișierului/aplicației. Se completează înainte de lansare; până atunci, butonul rămâne blocat.
 const APPS = [
-  { id: 'android', icon: 'phone', name: 'Android', ext: '.apk', req: 'Android 11 +', text: () => tr(T.android), href: '', label: 'Descarcă .apk' },
+  { id: 'android', icon: 'phone', name: 'Android', ext: '.apk', req: 'Android 11 +', text: () => tr(T.android), href: '', label: { ro: 'Descarcă .apk', en: 'Download .apk', ru: 'Скачать .apk' } },
   { id: 'web', icon: 'globe', name: { ro: 'Aplicație web', en: 'Web app', ru: 'Веб-версия' }, ext: 'PWA', req: '—', text: () => tr(T.web), href: './', label: { ro: 'Deschide aplicația', en: 'Open the app', ru: 'Открыть приложение' } },
-  { id: 'windows', icon: 'monitor', name: 'Windows', ext: '.exe', req: 'Windows 8.1 +', text: () => tr(T.windows), href: '', label: 'Descarcă .exe' },
+  { id: 'windows', icon: 'monitor', name: 'Windows', ext: '.exe', req: 'Windows 8.1 +', text: () => tr(T.windows), href: '', label: { ro: 'Descarcă .exe', en: 'Download .exe', ru: 'Скачать .exe' } },
 ];
 
 export async function render() {
@@ -57,24 +57,25 @@ export async function render() {
   sec.appendChild(gc);
   root.appendChild(sec);
 
-  let seen = false;
+  let seen = false, lastOpen = null, lastSecond = -1;
   const off = L.onTick((s) => {
     if (seen && !root.isConnected) { off(); return; }
     seen = true;
     const open = s.open;
-    status.replaceChildren(ui.el('i', { class: 'wait-pulse' }), document.createTextNode(open ? tr(T.openNow) : tr(T.openFrom, dateShort(L.DOWNLOADS_AT))));
-    if (open) {
-      h1.replaceChildren(kinText(tr(T.titleOpen), 0));
-    } else {
-      h1.replaceChildren(kinText(tr(T.titleSoon, dateShort(L.DOWNLOADS_AT)), 0));
+    // Textele și cardurile se actualizează doar la schimbarea stării, nu la fiecare cadru al ceasului.
+    if (open !== lastOpen) {
+      lastOpen = open;
+      status.replaceChildren(ui.el('i', { class: 'wait-pulse' }), document.createTextNode(open ? tr(T.openNow) : tr(T.openFrom, dateShort(L.DOWNLOADS_AT))));
+      h1.replaceChildren(kinText(open ? tr(T.titleOpen) : tr(T.titleSoon, dateShort(L.DOWNLOADS_AT)), 0));
+      lede.textContent = open ? tr(T.ledeOpen) : tr(T.ledeSoon, dateLong(L.DOWNLOADS_AT));
+      mini.style.display = open ? 'none' : '';
+      cards.forEach((x) => x.sync(open));
     }
-    lede.textContent = open ? tr(T.ledeOpen) : tr(T.ledeSoon, dateLong(L.DOWNLOADS_AT));
-    mini.style.display = open ? 'none' : '';
-    if (!open) {
+    if (!open && s.downloads.s !== lastSecond) {
+      lastSecond = s.downloads.s;
       const labels = tr(T.mini);
       mini.replaceChildren(...['d', 'h', 'm', 's'].map((k, i) => ui.el('span', { class: 'dl-mini-t' + (k === 's' ? ' sec' : '') }, [ui.el('b', { text: L.pad(s.downloads[k]) }), ui.el('small', { text: labels[i] })])));
     }
-    cards.forEach((x) => x.sync(open));
   });
   return root;
 }

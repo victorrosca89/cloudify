@@ -375,7 +375,7 @@ function openMenuAt(anchor, items) {
   });
   document.body.appendChild(menu);
   const r = anchor.getBoundingClientRect();
-  menu.style.top = (r.bottom + 8) + 'px';
+  menu.style.top = Math.max(8, r.bottom + 8) + 'px';
   menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
   openMenuEl = menu;
   anchor.setAttribute && anchor.setAttribute('aria-expanded', 'true');
@@ -477,8 +477,6 @@ function rebuildNav() {
   actions.appendChild(bell);
   setUnread(state.unread);
   api.notifications().then(({ notifications: ns }) => setUnread(ns.filter(n => !n.read).length)).catch(() => {});
-  // Câți sunt live acum
-  actions.appendChild(ui.el('span', { class: 'live-pill', attrs: { id: 'live-pill', title: 'Utilizatori activi acum' } }, [ui.el('i'), document.createTextNode(state.online == null ? ' live' : ` ${state.online} live`)]));
   // User menu
   const userBtn = ui.el('button', { class: 'nav-user', attrs: { 'aria-haspopup': 'true', 'aria-expanded': 'false' } }, [
     ui.icon('user', { class: 'nav-user-ico' }),

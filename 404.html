@@ -47,17 +47,9 @@
       <section class="nf2" data-testid="not-found-page">
         <i class="wait-blob b1"></i><i class="wait-blob b2"></i>
         <div class="nf2-stage">
-          <div class="nf2-digits" aria-hidden="true">
-            <span class="nf2-digit" style="--i:0">4</span>
-            <span class="nf2-digit" style="--i:1">0</span>
-            <span class="nf2-digit" style="--i:2">4</span>
-          </div>
           <img class="nf2-img" id="nf-img" src="https://customer-assets-v7afamib.emergentagent.net/job_b7e8aae4-198e-456c-a65f-e94f8dfe4a5e/artifacts/427dfe8c3933a1be_404.png" alt="404 — astronaut pierdut printre nori" decoding="async" data-testid="not-found-image">
         </div>
         <div class="container nf-copy">
-          <span class="eyebrow" data-testid="nf-eyebrow">Eroare 404</span>
-          <h1 data-testid="nf-title">Ai ajuns pe un nor gol.</h1>
-          <p class="lede" data-testid="nf-lede">Pagina pe care o cauți nu mai e aici. Poate linkul e greșit, fișierul a expirat sau pagina nu a existat niciodată. Hai înapoi pe teren sigur.</p>
           <div class="nf2-cards">
             <a class="plaque nf2-card nf2-primary" href="./" data-testid="not-found-home">
               <svg class="ico" viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11.5 1.8A4.5 4.5 0 0 1 18 18H7Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></svg>
@@ -110,15 +102,34 @@
     }
     // schimbă limba direct de pe bara de sus
     const pill = document.querySelector('.lang-pill');
-    pill.addEventListener('click', () => {
+    const translations = {
+      ro: ['Înapoi acasă', 'Descarcă cu cod', 'Aplicații'],
+      en: ['Back home', 'Download with code', 'Apps'],
+      ru: ['На главную', 'Скачать по коду', 'Приложения']
+    };
+    function applyLanguage(lang) {
+      const labels = translations[lang] || translations.ro;
+      const links = [document.querySelector('[data-testid="not-found-home"] h3'), document.querySelector('[data-testid="not-found-code"] h3'), document.querySelector('[data-testid="not-found-download"] h3')];
+      links.forEach((node, i) => { if (node) node.textContent = labels[i]; });
+      document.documentElement.lang = lang;
+      if (pill) { const label = pill.querySelector('.lbl'); if (label) label.textContent = lang.toUpperCase(); }
+      const login = document.querySelector('[data-testid="nav-login"]');
+      if (login) login.textContent = ({ro:'Conectează-te',en:'Sign in',ru:'Войти'})[lang];
+      const about = document.querySelector('[data-testid="footer-about-link"]');
+      const code = document.querySelector('[data-testid="footer-code-link"]');
+      const downloads = document.querySelector('[data-testid="footer-downloads-link"]');
+      if (about) about.textContent = ({ro:'Despre',en:'About',ru:'О Cloudify'})[lang];
+      if (code) code.textContent = ({ro:'Descarcă cu cod',en:'Download with code',ru:'Скачать по коду'})[lang];
+      if (downloads) downloads.textContent = ({ro:'Descarcă aplicația',en:'Download app',ru:'Скачать приложение'})[lang];
+    }
+    if (pill) pill.addEventListener('click', () => {
       const ord = ['ro', 'en', 'ru'];
-      const cur = localStorage.getItem('cfy-lang') || 'ro';
+      let cur = 'ro'; try { cur = localStorage.getItem('cfy-lang') || 'ro'; } catch (e) {}
       const next = ord[(ord.indexOf(cur) + 1) % ord.length];
-      localStorage.setItem('cfy-lang', next);
-      document.documentElement.lang = next;
-      location.reload();
+      try { localStorage.setItem('cfy-lang', next); } catch (e) {}
+      applyLanguage(next);
     });
-    try { const l = localStorage.getItem('cfy-lang'); if (l) { document.documentElement.lang = l; pill.querySelector('.lbl').textContent = l.toUpperCase(); } } catch (e) {}
+    try { applyLanguage(localStorage.getItem('cfy-lang') || 'ro'); } catch (e) { applyLanguage('ro'); }
   </script>
 </body>
 </html>

@@ -17,7 +17,7 @@ export async function render(ctx) {
   if (peek('myfiles') === undefined) list.appendChild(ui.skeletonsGrid(3));
   // Lista apare pe loc din cache și se reîmprospătează singură (ex.: un fișier expirat devine „Inexistent” fără reîncărcare)
   const h = live({
-    key: 'myfiles', host: root, every: 10000, load: () => api.myFiles(),
+    key: 'myfiles', host: root, every: 1000, load: () => api.myFiles(),
     render: ({ files }) => {
       clear(list);
       if (!files.length) { list.appendChild(emptyMy()); return; }

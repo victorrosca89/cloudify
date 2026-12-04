@@ -263,3 +263,77 @@ code.kbd { border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) {
   .msg-back { transition: none; }
 }
+
+/* Cloudify polish: fundal viu, dar discret, fără să concureze cu conținutul */
+body { position: relative; isolation: isolate; }
+#app { position: relative; z-index: 1; }
+body::before {
+  content: ""; position: fixed; inset: -18vh -12vw; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient( circle at 12% 24%, rgba(217,84,30,.10) 0 7rem, transparent 7.2rem),
+    radial-gradient( circle at 84% 18%, rgba(110,153,177,.13) 0 9rem, transparent 9.2rem),
+    radial-gradient( circle at 74% 78%, rgba(217,84,30,.07) 0 11rem, transparent 11.2rem),
+    radial-gradient( ellipse at 32% 88%, rgba(143,174,183,.12) 0 13rem, transparent 13.2rem);
+  background-size: 120% 120%; animation: cloudifyAtmosphere 34s ease-in-out infinite alternate;
+}
+@keyframes cloudifyAtmosphere {
+  0% { transform: translate3d(-1.2%, -.6%, 0) scale(1); background-position: 0 0, 100% 0, 100% 100%, 0 100%; }
+  100% { transform: translate3d(1.2%, .8%, 0) scale(1.035); background-position: 8% 12%, 92% 10%, 88% 90%, 12% 86%; }
+}
+
+/* Meniurile limbă / acțiuni / profil rămân lipite de headerul sticky la scroll. */
+.menu { position: fixed; z-index: 120; max-height: min(70vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+.menu.menu-pop { animation: menuSettle .14s ease-out both; transform-origin: top right; }
+@keyframes menuSettle { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
+
+/* Acasă: două acțiuni principale, cu spațiu egal și aliniere stabilă. */
+.home-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.8rem, 2vw, 1.25rem); }
+.home-actions-grid > .plaque { min-height: 210px; padding: clamp(1.15rem, 2.4vw, 1.8rem); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: .55rem; }
+.home-actions-grid > .plaque h3 { margin: .25rem 0 0; }
+.home-actions-grid > .plaque .muted { max-width: 42ch; line-height: 1.55; }
+@media (max-width: 640px) { .home-actions-grid { grid-template-columns: 1fr; } .home-actions-grid > .plaque { min-height: 160px; } }
+
+/* Mesaje: structură mai clară, contrast calm și elemente consistente. */
+.msg-pagehead { align-items: flex-end; justify-content: space-between; gap: .45rem 1.25rem; margin-bottom: 1.15rem; }
+.msg-pagehead h1 { letter-spacing: -.025em; }
+.msg-pagehead p { max-width: 66ch; line-height: 1.5; }
+.msg-section-tabs { width: fit-content; display: inline-flex; gap: .35rem; padding: .3rem; margin: .2rem 0 1rem; border: 1px solid var(--ink-line); border-radius: 999px; background: color-mix(in srgb, var(--cream-2) 84%, transparent); }
+.msg-section-tab { min-width: 118px; border: 0; border-radius: 999px; padding: .62rem 1.05rem; font-weight: 700; }
+.msg-section-tab.active { background: var(--ink); color: var(--cream); box-shadow: 0 2px 8px rgba(17,17,17,.12); }
+.msg-layout { gap: .85rem; }
+.msg-list, .msg-thread { border-radius: 14px; box-shadow: 0 8px 26px rgba(17,17,17,.055); }
+.msg-head { padding: .85rem 1rem; }
+.msg-row { min-height: 72px; border-bottom: 1px solid var(--ink-line); transition: background-color .14s ease; }
+.msg-row:hover { background: var(--cream-2); }
+.msg-row.on { background: var(--orange-soft); }
+.msg-thread-head { min-height: 70px; }
+.msg-scroll { gap: .58rem; }
+.bubble { box-shadow: 0 3px 12px rgba(17,17,17,.055); }
+.msg-compose { gap: .65rem; }
+.msg-back { transform: none !important; }
+.msg-back svg { transform: rotate(180deg); transition: transform .14s ease; }
+.msg-back:hover svg { transform: rotate(180deg) translateX(2px); }
+.msg-back:active svg { transform: rotate(180deg) translateX(0); }
+@media (max-width: 720px) {
+  .msg-section-tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .msg-section-tab { min-width: 0; }
+  .msg-page:not(.has-thread) .msg-layout { height: calc(100dvh - var(--nav-h) - 190px); }
+}
+
+/* 404: ilustrația este singurul element central — fără cifre suprapuse. */
+.nf2 { padding-top: clamp(1rem, 4vw, 2.5rem); }
+.nf2-stage { width: min(94vw, 760px); aspect-ratio: 16 / 10; display: grid; place-items: center; }
+.nf2-img { position: relative; inset: auto; left: auto; bottom: auto; display: block; width: min(78%, 560px); max-height: 100%; object-fit: contain; transform: none; translate: var(--px, 0) var(--py, 0); }
+.nf2-cards { margin-top: 1.4rem; gap: .85rem; }
+.nf2-card { min-height: 160px; padding: 1.15rem; border: 1.5px solid var(--ink); border-radius: 12px; background: color-mix(in srgb, var(--cream) 88%, transparent); box-shadow: 0 5px 16px rgba(17,17,17,.06); transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.nf2-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(17,17,17,.10); }
+.nf2-card.nf2-primary { background: var(--orange); }
+.nf2-card h3 { margin: .65rem 0 .25rem; }
+.nf2-go { margin-top: auto; }
+@media (max-width: 860px) { .nf2-stage { aspect-ratio: 5 / 4; } .nf2-img { width: min(88%, 420px); } .nf2-cards { grid-template-columns: 1fr; } .nf2-card { min-height: 128px; } }
+
+/* Mișcare redusă: fundalul și micro-interacțiunile se opresc complet. */
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none !important; }
+  .menu.menu-pop, .home-actions-grid > .plaque, .msg-row, .nf2-card { animation: none !important; transition: none !important; }
+}

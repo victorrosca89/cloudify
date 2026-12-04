@@ -375,7 +375,7 @@ table.tbl tbody tr:hover { background: var(--cream-2); }
 .drawer-body { padding: 1.2rem; overflow: auto; }
 
 /* ---------- User menu (dropdown) ---------- */
-.menu { position: absolute; top: calc(var(--nav-h) - 6px); right: 1rem; z-index: 50; width: 240px; background: var(--cream); border: 2px solid var(--ink); box-shadow: var(--shadow-lg); border-radius: var(--r); padding: .4rem; }
+.menu { position: fixed; top: calc(var(--nav-h) - 6px); right: 1rem; z-index: 50; width: 240px; background: var(--cream); border: 2px solid var(--ink); box-shadow: var(--shadow-lg); border-radius: var(--r); padding: .4rem; }
 .menu a, .menu button { display: flex; align-items: center; gap: .55rem; width: 100%; text-align: left; padding: .55rem .6rem; border: none; background: none; color: var(--ink); font: inherit; cursor: pointer; border-radius: 3px; text-decoration: none; }
 .menu a:hover, .menu button:hover { background: var(--cream-2); }
 .menu svg { width: 16px; height: 16px; }
@@ -1167,6 +1167,7 @@ body.beta .brand::after { content: "BETA"; position: absolute; top: -4px; right:
 .wait-card:hover { transform: rotate(0deg); }
 .wait-card::before { content: ""; position: absolute; inset: 8px -10px -10px 8px; border: 2px solid var(--ink); border-radius: var(--r); z-index: -1; background: var(--orange); }
 .wait-card-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
+.wait-available-label { display: inline-flex; align-items: center; padding: .3rem .75rem; border: 2px solid var(--orange); border-radius: 999px; background: var(--orange); color: var(--ink) !important; font-weight: 900; letter-spacing: .045em; text-shadow: 0 1px 1px rgba(0,0,0,.18); }
 .wait-chip { font-family: var(--mono); font-size: .72rem; font-weight: 800; border: 2px solid var(--ink); border-radius: 999px; padding: .15rem .6rem; background: var(--orange-soft); }
 .cd-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
 .cd-tile { border: 2px solid var(--ink); border-radius: var(--r); background: var(--cream); box-shadow: var(--shadow-sm); padding: .9rem .25rem .7rem; text-align: center; overflow: hidden; }

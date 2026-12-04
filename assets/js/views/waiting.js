@@ -2,7 +2,14 @@
 // Cronometrul „sare” bengos la fiecare secundă (animație elastică pe fiecare cifră).
 import * as ui from '../ui.js';
 import * as L from '../launch.js';
-import { tr, getLang, dateLong, dateShort, timeHM } from '../i18n.js';
+import { tr, getLang } from '../i18n.js';
+
+// Pagina de lansare folosește un offset fix UTC+2, independent de fusul dispozitivului.
+const UTC2 = 'Etc/GMT-2';
+const localeTag = () => ({ ro: 'ro-RO', en: 'en-GB', ru: 'ru-RU' }[getLang()] || 'ro-RO');
+const dateLong = (ts) => new Intl.DateTimeFormat(localeTag(), { timeZone: UTC2, day: 'numeric', month: 'long', year: 'numeric' }).format(ts);
+const dateShort = (ts) => new Intl.DateTimeFormat(localeTag(), { timeZone: UTC2, day: 'numeric', month: 'short' }).format(ts);
+const timeHM = (ts) => new Intl.DateTimeFormat(localeTag(), { timeZone: UTC2, hour: '2-digit', minute: '2-digit', hour12: false }).format(ts);
 
 const T = {
   eyebrow: { ro: 'Lansare publică', en: 'Public launch', ru: 'Публичный запуск' },
@@ -17,7 +24,7 @@ const T = {
   adminLogin: { ro: 'Acces administratori', en: 'Admin access', ru: 'Доступ админам' },
   appsFrom: { ro: (d) => `Aplicații · din ${d}`, en: (d) => `Apps · from ${d}`, ru: (d) => `Приложения · с ${d}` },
   labels: { ro: ['zile', 'ore', 'minute', 'secunde'], en: ['days', 'hours', 'minutes', 'seconds'], ru: ['дни', 'часы', 'минуты', 'секунды'] },
-  foot: { ro: 'Ora României. Se actualizează automat.', en: 'Romania time. Updates by itself.', ru: 'Время Румынии. Обновляется само.' },
+  foot: { ro: 'UTC+2. Se actualizează automat.', en: 'UTC+2. Updates automatically.', ru: 'UTC+2. Обновляется автоматически.' },
   live: { ro: 'Am lansat! Se deschide aplicația…', en: "We're live! Opening the app…", ru: 'Мы запустились! Открываем приложение…' },
   deniedTitle: { ro: 'Contul tău e în așteptare.', en: 'Your account is on hold.', ru: 'Твой аккаунт в ожидании.' },
   deniedText: { ro: (d) => `Aplicația se deschide pentru toți pe ${d}. Te așteptăm!`, en: (d) => `The app opens for everyone on ${d}. See you there!`, ru: (d) => `Приложение откроется для всех ${d}. Ждём тебя!` },
@@ -97,7 +104,7 @@ function hero(ctx) {
 function counter() {
   const card = ui.el('div', { class: 'card wait-card', attrs: { 'data-testid': 'launch-countdown', role: 'timer', 'aria-live': 'off' } });
   card.appendChild(ui.el('div', { class: 'wait-card-top' }, [
-    ui.el('span', { class: 'eyebrow', text: tr(T.availableIn) }),
+    ui.el('span', { class: 'eyebrow wait-available-label', text: tr(T.availableIn) }),
     ui.el('span', { class: 'wait-chip', text: `${dateLong(L.LAUNCH_AT)}, ${timeHM(L.LAUNCH_AT)}` }),
   ]));
   const row = ui.el('div', { class: 'cd-row' });

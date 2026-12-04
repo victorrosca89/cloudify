@@ -24,16 +24,11 @@ export async function render(ctx) {
   root.append(ui.el('i', { class: 'wait-blob b1' }), ui.el('i', { class: 'wait-blob b2' }));
 
   const stage = ui.el('div', { class: 'nf2-stage' });
-  const digits = ui.el('div', { class: 'nf2-digits', attrs: { 'aria-hidden': 'true' } });
-  '404'.split('').forEach((d, i) => digits.appendChild(ui.el('span', { class: 'nf2-digit', style: `--i:${i}`, text: d })));
   const img = ui.el('img', { class: 'nf2-img', attrs: { src: NOT_FOUND_IMG, alt: '404 — astronaut pierdut printre nori', decoding: 'async', 'data-testid': 'not-found-image' } });
-  stage.append(digits, img);
+  stage.append(img);
   root.appendChild(stage);
 
   const c = ui.el('div', { class: 'container nf-copy' });
-  c.appendChild(ui.el('span', { class: 'eyebrow', text: tr(T.eyebrow) }));
-  c.appendChild(ui.el('h1', { text: tr(T.h1) }));
-  c.appendChild(ui.el('p', { class: 'lede', text: tr(T.lede) }));
 
   const cards = ui.el('div', { class: 'nf2-cards' });
   const mk = (href, ic, label, testid, primary) => ui.el('a', { class: 'plaque nf2-card' + (primary ? ' nf2-primary' : ''), attrs: { href: pre + href, 'data-testid': testid } }, [ui.icon(ic, { class: 'ico' }), ui.el('h3', { text: label }), ui.el('span', { class: 'nf2-go' }, [document.createTextNode(ui.iconHtml('arrow') ? '' : ''), ui.icon('arrow', { size: 18 })])]);

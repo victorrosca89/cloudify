@@ -250,7 +250,7 @@ export async function render(ctx) {
     async function loadAll() { await paintMsgs(true); loadList(); }
     loadAll();
     if (timer) clearInterval(timer);
-    timer = setInterval(() => { if (!document.body.contains(root) || g.id !== (ctx.param || '')) { clearInterval(timer); return; } if (!document.hidden) paintMsgs(false); }, 5000);
+    timer = setInterval(() => { if (!document.body.contains(root) || g.id !== (ctx.param || '')) { clearInterval(timer); return; } if (!document.hidden) paintMsgs(false); }, 1000);
   }
 
   function addPeopleModal(g) {
